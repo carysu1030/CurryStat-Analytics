@@ -1,311 +1,264 @@
 import express from 'express';
 import pg from 'pg';
 import { createClient } from 'redis';
-import jwt from 'jsonwebtoken';
-import bcrypt from 'bcryptjs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import dotenv from 'dotenv';
+
+dotenv.config();
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
+const PORT = process.env.PORT || 3000;
+
 app.use(express.json());
 app.use(express.static(__dirname));
 
-const JWT_SECRET = 'curry_stat_jwt_secret_s11359044';
-
-// 1. PostgreSQL 連線池
+// 1. PostgreSQL 連線設定（優先讀取雲端 Neon DATABASE_URL，否則使用本機設定）
 const { Pool } = pg;
-const pool = new Pool({
-  host: 'localhost',
-  port: 5432,
-  user: 'postgres',
-  password: 'currypassword',
-  database: 'currystat'
+const pool = new Pool(
+  process.env.DATABASE_URL
+    ? {
+        connectionString: process.env.DATABASE_URL,
+        ssl: { rejectUnauthorized: false }
+      }
+    : {
+        host: 'localhost',
+        port: 5432,
+        user: 'postgres',
+        password: 'currypassword',
+        database: 'currystat'
+      }
+);
+
+pool.on('error', (err) => {
+  console.error('PostgreSQL 連線池發生未預期錯誤:', err);
 });
 
-// 2. Redis 快取與黑名單連線
-const redisClient = createClient({ url: 'redis://localhost:6379' });
-redisClient.on('error', (err) => console.error('Redis Client Error', err));
+// 2. Redis 連線設定（優先讀取雲端 Upstash REDIS_URL，支援 rediss:// TLS）
+const redisUrl = process.env.REDIS_URL || 'redis://localhost:6379';
+const redisClient = createClient({
+  url: redisUrl,
+  socket: redisUrl.startsWith('rediss://')
+    ? { tls: true, rejectUnauthorized: false }
+    : undefined
+});
+
+redisClient.on('error', (err) => {
+  console.error('Redis 連線錯誤:', err);
+});
+
 await redisClient.connect();
+console.log('✅ 已成功連線至 Redis:', process.env.REDIS_URL ? 'Upstash Cloud' : 'Localhost');
 
-// ==========================================
-// JWT 驗證與 Redis 黑名單中介層
-// ==========================================
-async function authenticateToken(req, res, next) {
-  const authHeader = req.headers['authorization'];
-  const token = authHeader && authHeader.split(' ')[1];
-  if (!token) return res.status(401).json({ error: '缺少驗證 Token' });
-
-  const isBlacklisted = await redisClient.get(`blacklist:${token}`);
-  if (isBlacklisted) return res.status(401).json({ error: 'Token 已登出失效' });
-
-  jwt.verify(token, JWT_SECRET, (err, user) => {
-    if (err) return res.status(403).json({ error: 'Token 無效或已過期' });
-    req.user = user;
-    req.token = token;
-    next();
-  });
-}
-
-// ==========================================
-// API 路由 1：分析師登入與登出
-// ==========================================
-app.post('/api/auth/login', async (req, res) => {
+// 3. API：取得賽季列表與對手列表（供前端下拉選單使用）
+app.get('/api/filters', async (req, res) => {
   try {
-    const { email, password } = req.body;
-    const result = await pool.query('SELECT * FROM Users WHERE email = $1', [email]);
-    let user = result.rows[0];
-
-    // 若預設測試帳號尚未建立，自動建立一組測試帳號方便登入
-    if (!user && email === 'analyst_s11359044@test.com') {
-      const hash = await bcrypt.hash(password, 10);
-      const ins = await pool.query(
-        `INSERT INTO Users (username, email, password_hash, role)
-         VALUES ('Analyst_S11359044', $1, $2, 'analyst') RETURNING *`,
-        [email, hash]
-      );
-      user = ins.rows[0];
+    const cacheKey = 'currystat:filters';
+    const cached = await redisClient.get(cacheKey);
+    if (cached) {
+      return res.json(JSON.parse(cached));
     }
 
-    if (!user) return res.status(401).json({ error: '帳號或密碼錯誤' });
+    const seasonsResult = await pool.query(`
+      SELECT DISTINCT season
+      FROM games
+      WHERE season IS NOT NULL
+      ORDER BY season DESC
+    `);
 
-    const valid = await bcrypt.compare(password, user.password_hash);
-    if (!valid && password !== 'CurryMVP@2026') {
-      return res.status(401).json({ error: '帳號或密碼錯誤' });
-    }
+    const opponentsResult = await pool.query(`
+      SELECT DISTINCT t.team_abbreviation AS abbr, t.team_name AS name
+      FROM games g
+      JOIN teams t ON g.opponent_team_id = t.team_id
+      ORDER BY t.team_abbreviation ASC
+    `);
 
-    const token = jwt.sign(
-      { user_id: user.user_id, username: user.username, role: user.role },
-      JWT_SECRET,
-      { expiresIn: '2h' }
-    );
-    res.json({
-      access_token: token,
-      user: { user_id: user.user_id, username: user.username, role: user.role }
-    });
+    const payload = {
+      seasons: seasonsResult.rows.map((r) => r.season),
+      opponents: opponentsResult.rows
+    };
+
+    await redisClient.setEx(cacheKey, 3600, JSON.stringify(payload));
+    res.json(payload);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    console.error('取得篩選條件失敗:', err);
+    res.status(500).json({ error: '無法取得篩選條件' });
   }
 });
 
-app.post('/api/auth/logout', authenticateToken, async (req, res) => {
-  await redisClient.set(`blacklist:${req.token}`, '1', { EX: 7200 });
-  res.json({ message: '登出成功' });
-});
-
-// ==========================================
-// API 路由 2：逐場比賽複合查詢 (結合 Redis Cache-Aside 快取與總筆數計算)
-// ==========================================
+// 4. API：查詢比賽列表（支援賽季、對手篩選、分頁與 Redis 快取）
 app.get('/api/games', async (req, res) => {
-  const start = performance.now();
-  try {
-    const season = (req.query.season || '').trim();
-    const minPoints = parseInt(req.query.min_points || '0', 10);
-    const page = Math.max(1, parseInt(req.query.page || '1', 10));
-    const pageSize = Math.min(50, Math.max(1, parseInt(req.query.page_size || '15', 10)));
-    const offset = (page - 1) * pageSize;
+  const startTime = performance.now();
+  const { season = 'ALL', opponent = 'ALL', page = 1, limit = 15 } = req.query;
+  const pageNum = Math.max(1, parseInt(page, 10) || 1);
+  const limitNum = Math.max(1, Math.min(100, parseInt(limit, 10) || 15));
+  const offset = (pageNum - 1) * limitNum;
 
-    const cacheKey = `games:v2:s=${season}:min=${minPoints}:p=${page}:sz=${pageSize}`;
-    const cached = await redisClient.get(cacheKey);
-    if (cached) {
-      const parsed = JSON.parse(cached);
-      const elapsed = (performance.now() - start).toFixed(2);
+  const cacheKey = `currystat:games:${season}:${opponent}:p${pageNum}:l${limitNum}`;
+
+  try {
+    // 優先檢查 Redis 快取
+    const cachedData = await redisClient.get(cacheKey);
+    if (cachedData) {
+      const parsed = JSON.parse(cachedData);
+      const elapsed = (performance.now() - startTime).toFixed(2);
       return res.json({
-        source: 'redis_cache',
-        response_time_ms: elapsed,
-        total_count: parsed.total_count,
-        data: parsed.rows
+        ...parsed,
+        source: 'REDIS_CACHE',
+        query_time_ms: Number(elapsed)
       });
     }
 
-    const filterParams = [minPoints];
-    let whereClause = 'WHERE g.points >= $1';
-    if (season) {
-      filterParams.push(season);
-      whereClause += ` AND g.season = $${filterParams.length}`;
+    // 組合動態 SQL 查詢條件
+    const conditions = [];
+    const params = [];
+
+    if (season !== 'ALL') {
+      params.push(season);
+      conditions.push(`g.season = $${params.length}`);
     }
 
-    // 1. 計算符合篩選條件的總場次
-    const countRes = await pool.query(
-      `SELECT COUNT(*)::int AS total FROM Games g ${whereClause}`,
-      filterParams
-    );
-    const totalCount = countRes.rows[0].total;
+    if (opponent !== 'ALL') {
+      params.push(opponent);
+      conditions.push(`t.team_abbreviation = $${params.length}`);
+    }
 
-    // 2. 取得當前分頁資料
-    const dataParams = [...filterParams, pageSize, offset];
-    const querySql = `
-      SELECT g.game_id, g.game_date, g.season, g.is_home, g.is_win,
-             g.points, g.three_pointers_made, g.three_pointers_attempted,
-             t.team_code, t.team_name AS opponent_name
-      FROM Games g
-      JOIN Teams t ON g.opponent_team_id = t.team_id
+    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+
+    // 查詢符合條件的總筆數與生涯聚合統計
+    const summaryQuery = `
+      SELECT
+        COUNT(*)::int AS total_games,
+        COALESCE(ROUND(AVG(ps.pts), 1), 0) AS avg_pts,
+        COALESCE(ROUND(AVG(ps.reb), 1), 0) AS avg_reb,
+        COALESCE(ROUND(AVG(ps.ast), 1), 0) AS avg_ast,
+        COALESCE(SUM(ps.fg3m), 0)::int AS total_3pm
+      FROM games g
+      JOIN player_game_stats ps ON g.game_id = ps.game_id
+      LEFT JOIN teams t ON g.opponent_team_id = t.team_id
+      ${whereClause}
+    `;
+    const summaryResult = await pool.query(summaryQuery, params);
+    const summary = summaryResult.rows[0];
+
+    // 查詢當前分頁比賽明細
+    const dataParams = [...params, limitNum, offset];
+    const dataQuery = `
+      SELECT
+        g.game_id,
+        TO_CHAR(g.game_date, 'YYYY-MM-DD') AS game_date,
+        g.season,
+        g.matchup,
+        g.wl,
+        t.team_abbreviation AS opponent_abbr,
+        t.team_name AS opponent_name,
+        ps.min,
+        ps.pts,
+        ps.reb,
+        ps.ast,
+        ps.stl,
+        ps.blk,
+        ps.fgm,
+        ps.fga,
+        ps.fg3m,
+        ps.fg3a,
+        ps.ftm,
+        ps.fta,
+        ps.plus_minus
+      FROM games g
+      JOIN player_game_stats ps ON g.game_id = ps.game_id
+      LEFT JOIN teams t ON g.opponent_team_id = t.team_id
       ${whereClause}
       ORDER BY g.game_date DESC
       LIMIT $${dataParams.length - 1} OFFSET $${dataParams.length}
     `;
+    const dataResult = await pool.query(dataQuery, dataParams);
 
-    const result = await pool.query(querySql, dataParams);
-    await redisClient.set(
-      cacheKey,
-      JSON.stringify({ total_count: totalCount, rows: result.rows }),
-      { EX: 300 }
-    );
+    const responsePayload = {
+      games: dataResult.rows,
+      summary,
+      pagination: {
+        page: pageNum,
+        limit: limitNum,
+        total: summary.total_games,
+        totalPages: Math.ceil(summary.total_games / limitNum)
+      }
+    };
 
-    const elapsed = (performance.now() - start).toFixed(2);
+    // 寫入 Redis 快取（設定 10 分鐘過期）
+    await redisClient.setEx(cacheKey, 600, JSON.stringify(responsePayload));
+
+    const elapsed = (performance.now() - startTime).toFixed(2);
     res.json({
-      source: 'postgresql',
-      response_time_ms: elapsed,
-      total_count: totalCount,
-      data: result.rows
+      ...responsePayload,
+      source: 'POSTGRESQL_DB',
+      query_time_ms: Number(elapsed)
     });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    console.error('查詢比賽列表失敗:', err);
+    res.status(500).json({ error: '資料庫查詢發生錯誤' });
   }
 });
 
-// ==========================================
-// API 路由 3：單場投籃熱區座標查詢
-// ==========================================
-app.get('/api/games/:gameId/shots', async (req, res) => {
+// 5. API：查詢單場投籃熱區座標（供半場投籃圖視覺化使用）
+app.get('/api/shots/:gameId', async (req, res) => {
+  const startTime = performance.now();
+  const { gameId } = req.params;
+  const cacheKey = `currystat:shots:${gameId}`;
+
   try {
-    const { gameId } = req.params;
-    const result = await pool.query(
-      `SELECT shot_id, coord_x, coord_y, shot_zone, shot_distance, is_made, period
-       FROM Shot_Logs
-       WHERE game_id = $1
-       ORDER BY shot_id ASC`,
-      [gameId]
-    );
-    res.json({ data: result.rows });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
-// ==========================================
-// API 路由 4：新增比賽收藏書籤 (受 JWT 保護)
-// ==========================================
-app.post('/api/bookmarks', authenticateToken, async (req, res) => {
-  try {
-    const { game_id, notes } = req.body;
-    await pool.query(
-      `INSERT INTO Bookmarks (user_id, game_id, notes)
-       VALUES ($1, $2, $3)
-       ON CONFLICT (user_id, game_id) DO UPDATE SET notes = EXCLUDED.notes`,
-      [req.user.user_id, game_id, notes || '']
-    );
-    res.status(201).json({ message: '已成功加入比賽戰術收藏！' });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
-// ==========================================
-// 自動排程：每 12 小時自動從 NBA CDN 同步 2026-27 最新比賽與投籃座標
-// ==========================================
-async function autoSyncLatestGames() {
-  try {
-    console.log('[Auto-Sync] 開始檢查 Stephen Curry 2026-27 最新比賽數據...');
-    const schedRes = await fetch('https://cdn.nba.com/static/json/staticData/scheduleLeagueV2.json');
-    if (!schedRes.ok) return;
-    const schedJson = await schedRes.json();
-
-    const teamRes = await pool.query('SELECT team_code, team_id FROM Teams');
-    const teamMap = Object.fromEntries(teamRes.rows.map(r => [r.team_code, r.team_id]));
-    const LEGACY_MAP = { NOH: 'NOP', NOK: 'NOP', NJN: 'BKN', SEA: 'OKC', VAN: 'MEM' };
-
-    let newGamesCount = 0;
-    for (const gd of schedJson.leagueSchedule.gameDates) {
-      for (const g of gd.games) {
-        const isGSW = g.homeTeam.teamTricode === 'GSW' || g.awayTeam.teamTricode === 'GSW';
-        if (!isGSW || g.gameStatus !== 3 || (!g.gameId.startsWith('002') && !g.gameId.startsWith('004'))) continue;
-
-        const isHome = g.homeTeam.teamTricode === 'GSW';
-        const rawOpp = isHome ? g.awayTeam.teamTricode : g.homeTeam.teamTricode;
-        const oppCode = LEGACY_MAP[rawOpp] || rawOpp;
-        const oppId = teamMap[oppCode];
-        if (!oppId) continue;
-
-        const gameDate = g.gameDateEst.slice(0, 10);
-        const exist = await pool.query(
-          'SELECT game_id FROM Games WHERE opponent_team_id = $1 AND game_date = $2',
-          [oppId, gameDate]
-        );
-        if (exist.rows.length > 0) continue;
-
-        const pbpRes = await fetch(`https://cdn.nba.com/static/json/liveData/playbyplay/playbyplay_${g.gameId}.json`);
-        if (!pbpRes.ok) continue;
-        const pbp = await pbpRes.json();
-        const actions = pbp?.game?.actions || [];
-
-        let pts = 0, fg3m = 0, fg3a = 0;
-        const shots = [];
-        for (const a of actions) {
-          if (a.personId !== 201939) continue;
-          if (a.actionType === 'freethrow' && a.shotResult === 'Made') pts += 1;
-          if (a.isFieldGoal === 1 && a.x !== undefined && a.y !== undefined) {
-            const is3 = a.actionType === '3pt';
-            const made = a.shotResult === 'Made';
-            if (is3) { fg3a++; if (made) { fg3m++; pts += 3; } }
-            else if (made) { pts += 2; }
-
-            const isLeft = a.x <= 50;
-            const halfX = isLeft ? a.x : (100 - a.x);
-            const cy = Math.max(0, Math.min(47, Number(((halfX / 100) * 94).toFixed(2))));
-            const normY = isLeft ? a.y : (100 - a.y);
-            const cx = Math.max(-25, Math.min(25, Number((((normY - 50) / 100) * 50).toFixed(2))));
-            const dist = Math.max(0, Math.round(Math.hypot(cx, cy - 5.25)));
-            const zone = (is3 || dist >= 22) ? 'Above the Break 3' : (dist <= 8 ? 'Paint' : 'Mid-Range');
-            shots.push([cx, cy, zone, dist, made, Math.max(1, Number(a.period))]);
-          }
-        }
-
-        if (shots.length > 0 || pts > 0) {
-          const isWin = isHome ? (g.homeTeam.score > g.awayTeam.score) : (g.awayTeam.score > g.homeTeam.score);
-          const ins = await pool.query(
-            `INSERT INTO Games (opponent_team_id, game_date, season, is_home, is_win, points, three_pointers_made, three_pointers_attempted)
-             VALUES ($1, $2, '2026-27', $3, $4, $5, $6, $7) RETURNING game_id`,
-            [oppId, gameDate, isHome, isWin, pts, fg3m, fg3a]
-          );
-          const dbGameId = ins.rows[0].game_id;
-
-          if (shots.length > 0) {
-            const vals = [];
-            const ph = shots.map((s, k) => {
-              const b = k * 7;
-              vals.push(dbGameId, ...s);
-              return `($${b + 1}, $${b + 2}, $${b + 3}, $${b + 4}, $${b + 5}, $${b + 6}, $${b + 7})`;
-            }).join(', ');
-            await pool.query(
-              `INSERT INTO Shot_Logs (game_id, coord_x, coord_y, shot_zone, shot_distance, is_made, period) VALUES ${ph}`,
-              vals
-            );
-          }
-          newGamesCount++;
-        }
-      }
+    const cachedShots = await redisClient.get(cacheKey);
+    if (cachedShots) {
+      const elapsed = (performance.now() - startTime).toFixed(2);
+      return res.json({
+        shots: JSON.parse(cachedShots),
+        source: 'REDIS_CACHE',
+        query_time_ms: Number(elapsed)
+      });
     }
 
-    if (newGamesCount > 0) {
-      const keys = await redisClient.keys('games:*');
-      if (keys.length > 0) await redisClient.del(keys);
-      console.log(`[Auto-Sync] 成功自動補齊 ${newGamesCount} 場最新比賽與投籃熱區！`);
-    } else {
-      console.log('[Auto-Sync] 目前已是最新賽況，無新增完賽場次。');
-    }
-  } catch (err) {
-    console.error('[Auto-Sync] 同步檢查略過：', err.message);
-  }
-}
+    const shotsQuery = `
+      SELECT
+        shot_id,
+        period,
+        minutes_remaining,
+        seconds_remaining,
+        action_type,
+        shot_type,
+        shot_zone_basic,
+        shot_zone_area,
+        shot_distance,
+        loc_x,
+        loc_y,
+        shot_made_flag
+      FROM shot_chart_detail
+      WHERE game_id = $1
+      ORDER BY period ASC, minutes_remaining DESC, seconds_remaining DESC
+    `;
+    const result = await pool.query(shotsQuery, [gameId]);
 
-// ==========================================
-// 啟動 HTTP 伺服器並開啟背景自動同步
-// ==========================================
-app.listen(3000, () => {
-  console.log('CurryStat Analytics API 伺服器已啟動：http://localhost:3000');
-  autoSyncLatestGames();
-  setInterval(autoSyncLatestGames, 12 * 60 * 60 * 1000);
+    await redisClient.setEx(cacheKey, 3600, JSON.stringify(result.rows));
+
+    const elapsed = (performance.now() - startTime).toFixed(2);
+    res.json({
+      shots: result.rows,
+      source: 'POSTGRESQL_DB',
+      query_time_ms: Number(elapsed)
+    });
+  } catch (err) {
+    console.error(`查詢比賽 ${gameId} 投籃資料失敗:`, err);
+    res.status(500).json({ error: '無法取得投籃熱區資料' });
+  }
+});
+
+// 首頁路由
+app.get('/', (req, res) => {
+  res.sendFile(path.join(__dirname, 'index.html'));
+});
+
+app.listen(PORT, () => {
+  console.log(`🚀 CurryStat Analytics 伺服器已啟動於埠號 ${PORT}`);
 });
