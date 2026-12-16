@@ -3,372 +3,18 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>CurryStat Analytics 數據分析平台</title>
-  <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    html { scroll-behavior: smooth; }
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif;
-      background-color: #0b1120;
-      color: #f8fafc;
-      line-height: 1.5;
-    }
-
-    /* 左右雙欄全螢幕登入介面 */
-    #loginGate {
-      min-height: 100vh;
-      display: grid;
-      grid-template-columns: 1fr 1.15fr;
-      background-color: #f8fafc;
-      color: #0f172a;
-    }
-    @media (max-width: 900px) {
-      #loginGate { grid-template-columns: 1fr; }
-      .login-art-pane { min-height: 280px; }
-    }
-    .login-form-pane {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 40px 32px;
-      background-color: #f8fafc;
-    }
-    .login-box {
-      width: 100%;
-      max-width: 390px;
-    }
-    .login-heading {
-      font-size: 2rem;
-      font-weight: 800;
-      letter-spacing: -0.02em;
-      color: #0f172a;
-      text-align: center;
-      margin-bottom: 6px;
-    }
-    .login-sub {
-      font-size: 0.92rem;
-      color: #64748b;
-      text-align: center;
-      margin-bottom: 28px;
-    }
-    .light-group {
-      margin-bottom: 16px;
-    }
-    .light-group label {
-      display: block;
-      font-size: 0.88rem;
-      font-weight: 700;
-      color: #1e293b;
-      margin-bottom: 6px;
-    }
-    .light-input {
-      width: 100%;
-      padding: 11px 14px;
-      font-size: 0.94rem;
-      color: #0f172a;
-      background-color: #ffffff;
-      border: 1px solid #cbd5e1;
-      border-radius: 8px;
-      outline: none;
-      transition: border-color 0.15s, box-shadow 0.15s;
-    }
-    .light-input:focus {
-      border-color: #3b76c4;
-      box-shadow: 0 0 0 3px rgba(59, 118, 196, 0.16);
-    }
-    .login-meta-row {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-size: 0.85rem;
-      color: #334155;
-      margin-bottom: 20px;
-    }
-    .remember-label {
-      display: flex;
-      align-items: center;
-      gap: 7px;
-      cursor: pointer;
-      user-select: none;
-      font-weight: 600;
-    }
-    .remember-label input[type="checkbox"] {
-      width: 15px;
-      height: 15px;
-      accent-color: #3b76c4;
-      cursor: pointer;
-    }
-    .demo-hint-link {
-      color: #1e293b;
-      font-weight: 700;
-      text-decoration: none;
-      cursor: pointer;
-    }
-    .demo-hint-link:hover {
-      text-decoration: underline;
-    }
-    .btn-signin-blue {
-      width: 100%;
-      padding: 12px 16px;
-      background-color: #3b76c4;
-      color: #ffffff;
-      font-size: 0.96rem;
-      font-weight: 700;
-      border: none;
-      border-radius: 8px;
-      cursor: pointer;
-      transition: background-color 0.15s, opacity 0.15s;
-    }
-    .btn-signin-blue:hover:not(:disabled) {
-      background-color: #2f63a8;
-    }
-    .btn-signin-blue:disabled {
-      opacity: 0.55;
-      cursor: not-allowed;
-    }
-    .btn-outline-pill {
-      width: 100%;
-      margin-top: 12px;
-      padding: 10px 16px;
-      background-color: #ffffff;
-      color: #0f172a;
-      font-size: 0.9rem;
-      font-weight: 700;
-      border: 1px solid #cbd5e1;
-      border-radius: 8px;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-      transition: background-color 0.15s;
-    }
-    .btn-outline-pill:hover:not(:disabled) {
-      background-color: #f1f5f9;
-    }
-    .login-footer-note {
-      margin-top: 18px;
-      text-align: center;
-      font-size: 0.84rem;
-      color: #64748b;
-    }
-    .login-footer-note span {
-      color: #3b76c4;
-      font-weight: 700;
-    }
-    .login-error {
-      margin-top: 12px;
-      font-size: 0.86rem;
-      color: #dc2626;
-      text-align: center;
-      min-height: 20px;
-      font-weight: 600;
-    }
-
-    /* 右側籃球灌籃插畫區 */
-    .login-art-pane {
-      background-color: #e6e7e9;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      overflow: hidden;
-      padding: 16px;
-    }
-    .login-art-pane svg {
-      width: 100%;
-      max-width: 660px;
-      height: auto;
-      display: block;
-    }
-
-    /* 登入成功後顯示的主平台容器 */
-    #dashboardApp {
-      display: none;
-    }
-
-    header {
-      background-color: #111827;
-      border-bottom: 1px solid #1e293b;
-      padding: 14px 24px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 12px;
-    }
-    .brand { display: flex; align-items: center; gap: 12px; }
-    .badge {
-      background-color: #f59e0b;
-      color: #0f172a;
-      font-weight: 800;
-      padding: 4px 10px;
-      border-radius: 6px;
-      font-size: 0.9rem;
-    }
-    .brand h1 { font-size: 1.25rem; font-weight: 700; }
-    .auth-box { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-    #dashboardApp input, #dashboardApp select {
-      background-color: #1e293b;
-      border: 1px solid #334155;
-      color: #f8fafc;
-      padding: 8px 12px;
-      border-radius: 6px;
-      font-size: 0.9rem;
-      outline: none;
-    }
-    #dashboardApp input:focus, #dashboardApp select:focus { border-color: #f59e0b; }
-    #dashboardApp select { cursor: pointer; }
-    #dashboardApp button {
-      cursor: pointer;
-      border: none;
-      border-radius: 6px;
-      font-weight: 600;
-      transition: opacity 0.15s;
-    }
-    #dashboardApp button:hover:not(:disabled) { opacity: 0.9; }
-    #dashboardApp button:disabled { opacity: 0.4; cursor: not-allowed; }
-    .btn-primary { background-color: #3b82f6; color: #fff; padding: 8px 16px; }
-    .btn-danger { background-color: #ef4444; color: #fff; padding: 8px 16px; }
-    .btn-amber { background-color: #f59e0b; color: #0f172a; padding: 8px 20px; font-weight: 700; }
-    .btn-sm { padding: 4px 10px; font-size: 0.8rem; margin: 2px 0; display: block; width: 100%; }
-    .btn-shot { background-color: #334155; color: #f8fafc; }
-    .btn-bookmark { background-color: #4f46e5; color: #fff; }
-
-    /* 賽季類型標籤樣式 */
-    .type-badge {
-      display: inline-block;
-      font-size: 0.72rem;
-      font-weight: 700;
-      padding: 2px 6px;
-      border-radius: 4px;
-      margin-top: 3px;
-      letter-spacing: 0.5px;
-    }
-    .type-playoffs {
-      background-color: rgba(245, 158, 11, 0.18);
-      color: #fbbf24;
-      border: 1px solid rgba(245, 158, 11, 0.45);
-    }
-    .type-regular {
-      background-color: rgba(148, 163, 184, 0.14);
-      color: #94a3b8;
-      border: 1px solid rgba(148, 163, 184, 0.25);
-    }
-
-    /* 對手隊徽與名稱排版 */
-    .opp-cell {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
-    .team-logo {
-      width: 28px;
-      height: 28px;
-      object-fit: contain;
-      flex-shrink: 0;
-      background-color: rgba(255, 255, 255, 0.06);
-      border-radius: 50%;
-      padding: 2px;
-    }
-
-    .container {
-      max-width: 1380px;
-      margin: 24px auto;
-      padding: 0 20px;
-      display: grid;
-      grid-template-columns: 1.35fr 1fr;
-      gap: 24px;
-      align-items: start;
-    }
-    @media (max-width: 980px) {
-      .container { grid-template-columns: 1fr; }
-    }
-    .card {
-      background-color: #111827;
-      border: 1px solid #1e293b;
-      border-radius: 12px;
-      padding: 20px;
-      transition: border-color 0.3s ease, box-shadow 0.3s ease;
-    }
-    .card.highlight-focus {
-      border-color: #f59e0b;
-      box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.35);
-    }
-    .card-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 16px;
-      flex-wrap: wrap;
-      gap: 8px;
-    }
-    .card-title { color: #f59e0b; font-size: 1.15rem; font-weight: 700; }
-    .source-pill {
-      font-size: 0.8rem;
-      padding: 4px 10px;
-      border-radius: 999px;
-      background-color: rgba(16, 185, 129, 0.15);
-      color: #34d399;
-      border: 1px solid rgba(16, 185, 129, 0.35);
-    }
-    .filter-bar {
-      display: grid;
-      grid-template-columns: 1fr 1fr auto;
-      gap: 10px;
-      margin-bottom: 18px;
-    }
-    table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
-    th {
-      text-align: left;
-      color: #94a3b8;
-      font-weight: 600;
-      padding: 10px 8px;
-      border-bottom: 1px solid #1e293b;
-    }
-    td {
-      padding: 12px 8px;
-      border-bottom: 1px solid #1e293b;
-      vertical-align: middle;
-    }
-    tr:hover td { background-color: rgba(30, 41, 59, 0.45); }
-    .pts-highlight { color: #fbbf24; font-weight: 700; font-size: 1rem; }
-    .pagination {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-top: 16px;
-      font-size: 0.9rem;
-      color: #cbd5e1;
-    }
-    .court-wrapper {
-      background-color: #f6f6f6;
-      border-radius: 6px;
-      padding: 14px 14px 10px 14px;
-      margin-top: 12px;
-      color: #111827;
-    }
-    .court-footer {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      max-width: 440px;
-      margin: 10px auto 0 auto;
-      font-size: 0.92rem;
-      color: #111827;
-    }
-    .legend { display: flex; gap: 16px; align-items: center; font-weight: 500; }
-    .legend-item { display: flex; align-items: center; gap: 6px; }
-  </style>
+  <title>Curry生涯數據庫 | CurryStat Analytics</title>
+  <link rel="stylesheet" href="./css/styles.css" />
 </head>
 <body>
-  <!-- 1. 左右雙欄全螢幕登入介面 -->
+  <!-- 模組 1：全螢幕雙欄登入介面 -->
   <section id="loginGate">
     <div class="login-form-pane">
       <div class="login-box">
-        <h1 class="login-heading">WELCOME BACK</h1>
-        <p class="login-sub">Welcome back! Please enter your details.</p>
+        <h1 class="login-heading">Curry生涯數據庫</h1>
+        <p class="login-sub">Stephen Curry 逐場數據與投籃熱區分析系統</p>
 
-        <form id="loginForm" onsubmit="login(event)">
+        <form id="loginForm">
           <div class="light-group">
             <label for="emailInput">Email</label>
             <input
@@ -398,12 +44,12 @@
               <input type="checkbox" id="rememberMeInput" checked />
               <span>Remember me</span>
             </label>
-            <a class="demo-hint-link" onclick="fillDemoCredentials()">Use Demo Account</a>
+            <a class="demo-hint-link" id="useDemoBtn">Use Demo Account</a>
           </div>
 
           <button type="submit" id="loginBtn" class="btn-signin-blue">Sign in</button>
 
-          <button type="button" class="btn-outline-pill" onclick="focusEmailInput()">
+          <button type="button" class="btn-outline-pill" id="portalFocusBtn">
             <span style="font-weight:800; color:#ea4335;">G</span>
             <span>CurryStat Analyst Portal</span>
           </button>
@@ -417,65 +63,17 @@
       </div>
     </div>
 
-    <div class="login-art-pane" aria-hidden="true">
-      <svg viewBox="0 0 640 520" xmlns="http://www.w3.org/2000/svg">
-        <!-- 漫畫噴濺背景線條 -->
-        <path d="M55 245 L165 215 L125 255 L230 240 L170 285 L275 295 L185 335 L295 365 L195 390 L315 435 L150 455 L45 430 Z" fill="#d1d5db" />
-        <path d="M350 75 L430 40 L405 95 L515 70 L465 130 L575 135 L495 185 L595 225 L485 255 L585 320 L460 335 L540 410 L395 400 L430 470 L290 455 L320 500 L140 495" fill="#d4d7dc" />
-
-        <!-- 籃球架與籃板 -->
-        <polygon points="445,0 595,0 595,125 445,105" fill="#d8dbe0" stroke="#111827" stroke-width="4" />
-        <polygon points="462,12 580,12 580,108 462,92" fill="#e5e7eb" stroke="#111827" stroke-width="3" />
-        <rect x="496" y="46" width="44" height="32" fill="none" stroke="#111827" stroke-width="3" />
-        <!-- 籃框與籃網 -->
-        <ellipse cx="482" cy="96" rx="34" ry="8" fill="none" stroke="#111827" stroke-width="4" />
-        <path d="M452 98 L462 152 L502 152 L512 98" fill="none" stroke="#111827" stroke-width="2.5" />
-        <path d="M462 99 L472 152 M474 100 L482 152 M486 100 L492 152 M498 99 L500 152" fill="none" stroke="#6b7280" stroke-width="1.5" />
-        <path d="M455 116 L509 116 M458 134 L505 134" fill="none" stroke="#6b7280" stroke-width="1.5" />
-
-        <!-- 灌籃球員身體與藍色球衣 -->
-        <g stroke="#111827" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round">
-          <!-- 右手向上抓球 -->
-          <path d="M362 145 L398 92 L434 62 L448 72 L416 112 L384 162 Z" fill="#18181b" />
-          <!-- 左手向後伸展 -->
-          <path d="M322 178 L260 228 L205 278 L216 290 L276 244 L336 202 Z" fill="#18181b" />
-          <!-- 頭部 -->
-          <ellipse cx="364" cy="126" rx="19" ry="24" transform="rotate(-14 364 126)" fill="#18181b" />
-          <!-- 球衣上衣 -->
-          <path d="M325 162 L378 152 L404 228 L338 252 Z" fill="#2b6cb0" />
-          <!-- 球褲 -->
-          <path d="M338 252 L404 228 L412 292 L364 302 L352 276 L332 288 Z" fill="#2b6cb0" />
-          <!-- 前腳（右腿屈膝灌籃姿態） -->
-          <path d="M376 292 L412 332 L372 384 L350 370 L382 328 L354 298 Z" fill="#18181b" />
-          <!-- 後腳（左腿蹬伸） -->
-          <path d="M336 286 L298 342 L268 418 L292 426 L326 356 L360 298 Z" fill="#18181b" />
-        </g>
-
-        <!-- 襪子與籃球鞋 -->
-        <g stroke="#111827" stroke-width="3" stroke-linejoin="round">
-          <!-- 前腳球鞋 -->
-          <path d="M350 370 L374 385 L356 414 L322 406 L332 384 Z" fill="#f8fafc" />
-          <path d="M322 406 L356 414 L352 424 L318 415 Z" fill="#18181b" />
-          <!-- 後腳球鞋 -->
-          <path d="M268 418 L294 426 L284 466 L236 462 L242 442 Z" fill="#f8fafc" />
-          <path d="M236 462 L284 466 L282 476 L234 472 Z" fill="#dc2626" />
-        </g>
-
-        <!-- 籃球 -->
-        <g transform="translate(454, 54)">
-          <circle cx="0" cy="0" r="32" fill="#18181b" stroke="#111827" stroke-width="3" />
-          <path d="M-30 -8 Q0 4 30 -8 M-26 14 Q0 4 26 14 M0 -32 L0 32 M-22 -22 Q4 0 -22 22" fill="none" stroke="#9ca3af" stroke-width="2" />
-        </g>
-      </svg>
+    <div class="login-art-pane">
+      <img src="./assets/curry-art.jpg" alt="Stephen Curry Golden State Warriors Mural" />
     </div>
   </section>
 
-  <!-- 2. 登入成功後跳轉顯示的分析網站主畫面 -->
+  <!-- 模組 2：登入成功後顯示的分析主畫面 -->
   <div id="dashboardApp">
     <header>
       <div class="brand">
         <span class="badge">GSW #30</span>
-        <h1>CurryStat Analytics 數據分析平台</h1>
+        <h1>Curry生涯數據庫</h1>
       </div>
       <div class="auth-box" id="authBox"></div>
     </header>
@@ -489,7 +87,7 @@
         </div>
 
         <div class="filter-bar">
-          <select id="seasonInput" onchange="searchGames(1)">
+          <select id="seasonInput">
             <option value="">全部生涯賽季 (2009-10 ~ 2026-27)</option>
             <option value="2026-27">2026-27 賽季</option>
             <option value="2025-26">2025-26 賽季</option>
@@ -511,7 +109,7 @@
             <option value="2009-10">2009-10 賽季</option>
           </select>
           <input type="number" id="minPointsInput" value="0" min="0" placeholder="最低得分" />
-          <button class="btn-amber" onclick="searchGames(1)">執行複合查詢</button>
+          <button class="btn-amber" id="searchGamesBtn">執行複合查詢</button>
         </div>
 
         <table>
@@ -533,8 +131,8 @@
         <div class="pagination">
           <span id="pageInfo">第 1 / 1 頁</span>
           <div style="display:flex; gap:8px;">
-            <button id="prevPageBtn" class="btn-shot" style="padding:5px 12px;" onclick="changePage(-1)">上一頁</button>
-            <button id="nextPageBtn" class="btn-shot" style="padding:5px 12px;" onclick="changePage(1)">下一頁</button>
+            <button id="prevPageBtn" class="btn-shot" style="padding:5px 12px;">上一頁</button>
+            <button id="nextPageBtn" class="btn-shot" style="padding:5px 12px;">下一頁</button>
           </div>
         </div>
       </section>
@@ -601,289 +199,6 @@
     </main>
   </div>
 
-  <script>
-    const PAGE_SIZE = 15;
-    let currentPage = 1;
-    let totalPages = 1;
-    let authToken = localStorage.getItem('curry_jwt') || '';
-    let currentUser = JSON.parse(localStorage.getItem('curry_user') || 'null');
-    let hasLoadedDashboard = false;
-
-    function fillDemoCredentials() {
-      document.getElementById('emailInput').value = 'analyst_s11359044@test.com';
-      document.getElementById('passwordInput').value = 'CurryMVP@2026';
-      document.getElementById('loginError').textContent = '';
-    }
-
-    function focusEmailInput() {
-      document.getElementById('emailInput').focus();
-    }
-
-    function getTeamLogoUrl(teamCode) {
-      const code = (teamCode || '').toUpperCase().trim();
-      const espnMap = {
-        NOP: 'no',
-        NOH: 'no',
-        NOK: 'no',
-        UTA: 'utah',
-        NJN: 'bkn',
-        SEA: 'okc',
-        VAN: 'mem',
-        CHO: 'cha',
-        CHH: 'cha',
-        WSB: 'wsh',
-        WAS: 'wsh'
-      };
-      const slug = espnMap[code] || code.toLowerCase();
-      return `https://a.espncdn.com/i/teamlogos/nba/500/${slug}.png`;
-    }
-
-    function updateAuthUI() {
-      const box = document.getElementById('authBox');
-      if (authToken && currentUser) {
-        box.innerHTML = `
-          <span style="color:#34d399; font-weight:600; font-size:0.9rem;">已登入：${currentUser.username}</span>
-          <button class="btn-danger" onclick="logout()">登出</button>
-        `;
-      }
-    }
-
-    function syncViewByAuthState() {
-      const loginGate = document.getElementById('loginGate');
-      const dashboardApp = document.getElementById('dashboardApp');
-
-      if (authToken && currentUser) {
-        loginGate.style.display = 'none';
-        dashboardApp.style.display = 'block';
-        updateAuthUI();
-        if (!hasLoadedDashboard) {
-          hasLoadedDashboard = true;
-          searchGames(1);
-        }
-      } else {
-        loginGate.style.display = 'grid';
-        dashboardApp.style.display = 'none';
-        hasLoadedDashboard = false;
-      }
-    }
-
-    function getGameTypeInfo(dateStr, season) {
-      const month = parseInt(dateStr.slice(5, 7), 10);
-      const day = parseInt(dateStr.slice(8, 10), 10);
-
-      let isPlayoffs = false;
-      if (season === '2020-21') {
-        isPlayoffs = (month === 5 && day >= 18) || month === 6 || month === 7;
-      } else if (season === '2019-20') {
-        isPlayoffs = (month === 8 && day >= 17) || month === 9 || month === 10;
-      } else {
-        isPlayoffs = (month === 4 && day >= 15) || month === 5 || month === 6;
-      }
-
-      return isPlayoffs
-        ? { label: '季後賽', cls: 'type-playoffs' }
-        : { label: '例行賽', cls: 'type-regular' };
-    }
-
-    async function login(event) {
-      if (event) event.preventDefault();
-      const email = document.getElementById('emailInput').value.trim();
-      const password = document.getElementById('passwordInput').value;
-      const rememberMe = document.getElementById('rememberMeInput').checked;
-      const errorEl = document.getElementById('loginError');
-      const loginBtn = document.getElementById('loginBtn');
-
-      errorEl.textContent = '';
-      loginBtn.disabled = true;
-      loginBtn.textContent = 'Signing in...';
-
-      try {
-        const res = await fetch('/api/auth/login', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, password })
-        });
-        const data = await res.json();
-        if (res.ok && data.access_token) {
-          authToken = data.access_token;
-          currentUser = data.user;
-          if (rememberMe) {
-            localStorage.setItem('curry_jwt', authToken);
-            localStorage.setItem('curry_user', JSON.stringify(currentUser));
-          } else {
-            localStorage.removeItem('curry_jwt');
-            localStorage.removeItem('curry_user');
-          }
-          syncViewByAuthState();
-        } else {
-          errorEl.textContent = data.error || '登入失敗，請檢查帳號與密碼';
-        }
-      } catch (err) {
-        errorEl.textContent = '無法連線至伺服器，請稍後再試';
-      } finally {
-        loginBtn.disabled = false;
-        loginBtn.textContent = 'Sign in';
-      }
-    }
-
-    async function logout() {
-      if (authToken) {
-        await fetch('/api/auth/logout', {
-          method: 'POST',
-          headers: { 'Authorization': `Bearer ${authToken}` }
-        }).catch(() => {});
-      }
-      authToken = '';
-      currentUser = null;
-      localStorage.removeItem('curry_jwt');
-      localStorage.removeItem('curry_user');
-      document.getElementById('loginError').textContent = '';
-      syncViewByAuthState();
-    }
-
-    async function searchGames(page = 1) {
-      currentPage = page;
-      const season = document.getElementById('seasonInput').value.trim();
-      const minPoints = document.getElementById('minPointsInput').value || 0;
-
-      const params = new URLSearchParams({
-        season,
-        min_points: minPoints,
-        page: currentPage,
-        page_size: PAGE_SIZE
-      });
-
-      const res = await fetch(`/api/games?${params.toString()}`);
-      const json = await res.json();
-
-      document.getElementById('dataSourceBadge').textContent =
-        `來源: ${json.source.toUpperCase()} (${json.response_time_ms} ms)`;
-
-      const totalCount = Number(json.total_count || 0);
-      totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
-      document.getElementById('pageInfo').textContent =
-        `第 ${currentPage} / ${totalPages} 頁（共 ${totalCount} 場）`;
-
-      document.getElementById('prevPageBtn').disabled = currentPage <= 1;
-      document.getElementById('nextPageBtn').disabled = currentPage >= totalPages;
-
-      const tbody = document.getElementById('gamesTableBody');
-      if (!json.data || json.data.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:#94a3b8;">查無符合條件的比賽紀錄</td></tr>`;
-        return;
-      }
-
-      tbody.innerHTML = json.data.map(g => {
-        const dateStr = g.game_date.slice(0, 10);
-        const vsLabel = g.is_home ? `vs ${g.team_code}` : `@ ${g.team_code}`;
-        const typeInfo = getGameTypeInfo(dateStr, g.season);
-        const fullTitle = `${dateStr} ${vsLabel}（${typeInfo.label}）`;
-        const logoUrl = getTeamLogoUrl(g.team_code);
-
-        return `
-          <tr>
-            <td>${dateStr}</td>
-            <td>
-              <div>${g.season}</div>
-              <span class="type-badge ${typeInfo.cls}">${typeInfo.label}</span>
-            </td>
-            <td>
-              <div class="opp-cell">
-                <img class="team-logo" src="${logoUrl}" alt="${g.team_code}" onerror="this.style.display='none'" />
-                <span><strong>${g.team_code}</strong> (${g.opponent_name})</span>
-              </div>
-            </td>
-            <td class="pts-highlight">${g.points}</td>
-            <td>${g.three_pointers_made} / ${g.three_pointers_attempted}</td>
-            <td>
-              <button class="btn-sm btn-shot" onclick="loadShots('${g.game_id}', '${fullTitle}', true, '${g.team_code}')">看熱區</button>
-              <button class="btn-sm btn-bookmark" onclick="addBookmark('${g.game_id}')">收藏</button>
-            </td>
-          </tr>
-        `;
-      }).join('');
-
-      const first = json.data[0];
-      const firstDate = first.game_date.slice(0, 10);
-      const firstType = getGameTypeInfo(firstDate, first.season);
-      const firstTitle = `${firstDate} ${first.is_home ? 'vs' : '@'} ${first.team_code}（${firstType.label}）`;
-      loadShots(first.game_id, firstTitle, false, first.team_code);
-    }
-
-    function changePage(delta) {
-      const next = currentPage + delta;
-      if (next >= 1 && next <= totalPages) searchGames(next);
-    }
-
-    function toPxX(x) {
-      return (25 - Number(x)) * 8;
-    }
-    function toPxY(y) {
-      return Number(y) * 8;
-    }
-
-    async function loadShots(gameId, label, shouldScroll = false, teamCode = '') {
-      const labelEl = document.getElementById('currentGameLabel');
-      if (teamCode) {
-        const logoUrl = getTeamLogoUrl(teamCode);
-        labelEl.innerHTML = `目前檢視：<img src="${logoUrl}" alt="${teamCode}" style="width:20px; height:20px; object-fit:contain;" onerror="this.style.display='none'" /> <span>${label}</span>`;
-      } else {
-        labelEl.textContent = `目前檢視：${label}`;
-      }
-
-      if (shouldScroll) {
-        const section = document.getElementById('shotChartSection');
-        section.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        section.classList.remove('highlight-focus');
-        void section.offsetWidth;
-        section.classList.add('highlight-focus');
-        setTimeout(() => section.classList.remove('highlight-focus'), 1200);
-      }
-
-      const res = await fetch(`/api/games/${gameId}/shots`);
-      const json = await res.json();
-      const shots = json.data || [];
-
-      const layer = document.getElementById('shotLayer');
-      let madeCount = 0;
-
-      layer.innerHTML = shots.map(s => {
-        const cx = toPxX(s.coord_x);
-        const cy = toPxY(s.coord_y);
-        if (s.is_made) {
-          madeCount++;
-          return `<circle cx="${cx}" cy="${cy}" r="4.8" stroke="#3b66f5" stroke-width="1.8" fill="none" />`;
-        } else {
-          return `<path d="M ${cx - 4.2} ${cy - 4.2} L ${cx + 4.2} ${cy + 4.2} M ${cx + 4.2} ${cy - 4.2} L ${cx - 4.2} ${cy + 4.2}" stroke="#c93b2b" stroke-width="1.8" />`;
-        }
-      }).join('');
-
-      const total = shots.length;
-      const pct = total > 0 ? ((madeCount / total) * 100).toFixed(1) : '0.0';
-      document.getElementById('fgSummary').innerHTML = `FG%: <strong>${pct}%</strong> (${madeCount}/${total})`;
-    }
-
-    async function addBookmark(gameId) {
-      if (!authToken) {
-        alert('請先登入分析師帳號再收藏比賽！');
-        return;
-      }
-      const notes = prompt('輸入戰術備註（可留白）：', 'Curry 經典表現');
-      if (notes === null) return;
-
-      const res = await fetch('/api/bookmarks', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${authToken}`
-        },
-        body: JSON.stringify({ game_id: gameId, notes })
-      });
-      const data = await res.json();
-      alert(data.message || data.error);
-    }
-
-    syncViewByAuthState();
-  </script>
+  <script type="module" src="./js/app.js"></script>
 </body>
 </html>
