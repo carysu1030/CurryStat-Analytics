@@ -12,7 +12,7 @@ body {
   min-height: 100vh;
   display: grid;
   grid-template-columns: 1fr 1.15fr;
-  background-color: #f8fafc;
+  background-color: #e0f2fe;
   color: #0f172a;
 }
 @media (max-width: 900px) {
@@ -24,7 +24,7 @@ body {
   align-items: center;
   justify-content: center;
   padding: 40px 32px;
-  background-color: #f8fafc;
+  background: linear-gradient(180deg, #e0f2fe 0%, #bae6fd 100%);
 }
 .login-box {
   width: 100%;
@@ -40,7 +40,7 @@ body {
 }
 .login-sub {
   font-size: 0.92rem;
-  color: #64748b;
+  color: #475569;
   text-align: center;
   margin-bottom: 28px;
 }
@@ -60,21 +60,21 @@ body {
   font-size: 0.94rem;
   color: #0f172a;
   background-color: #ffffff;
-  border: 1px solid #cbd5e1;
+  border: 1px solid #93c5fd;
   border-radius: 8px;
   outline: none;
   transition: border-color 0.15s, box-shadow 0.15s;
 }
 .light-input:focus {
-  border-color: #3b76c4;
-  box-shadow: 0 0 0 3px rgba(59, 118, 196, 0.16);
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.18);
 }
 .login-meta-row {
   display: flex;
   justify-content: space-between;
   align-items: center;
   font-size: 0.85rem;
-  color: #334155;
+  color: #1e293b;
   margin-bottom: 20px;
 }
 .remember-label {
@@ -88,11 +88,11 @@ body {
 .remember-label input[type="checkbox"] {
   width: 15px;
   height: 15px;
-  accent-color: #3b76c4;
+  accent-color: #2563eb;
   cursor: pointer;
 }
 .demo-hint-link {
-  color: #1e293b;
+  color: #0f172a;
   font-weight: 700;
   text-decoration: none;
   cursor: pointer;
@@ -127,7 +127,7 @@ body {
   color: #0f172a;
   font-size: 0.9rem;
   font-weight: 700;
-  border: 1px solid #cbd5e1;
+  border: 1px solid #93c5fd;
   border-radius: 8px;
   cursor: pointer;
   display: flex;
@@ -137,16 +137,16 @@ body {
   transition: background-color 0.15s;
 }
 .btn-outline-pill:hover:not(:disabled) {
-  background-color: #f1f5f9;
+  background-color: #f0f9ff;
 }
 .login-footer-note {
   margin-top: 18px;
   text-align: center;
   font-size: 0.84rem;
-  color: #64748b;
+  color: #475569;
 }
 .login-footer-note span {
-  color: #3b76c4;
+  color: #1d4ed8;
   font-weight: 700;
 }
 .login-error {
