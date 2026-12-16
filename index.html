@@ -13,6 +13,78 @@
       color: #f8fafc;
       line-height: 1.5;
     }
+
+    /* 一打開網頁看到的獨立全螢幕登入門檻 */
+    #loginGate {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      background: radial-gradient(circle at top, #1e293b 0%, #0b1120 70%);
+    }
+    .login-card {
+      width: 100%;
+      max-width: 420px;
+      background-color: #111827;
+      border: 1px solid #1e293b;
+      border-radius: 14px;
+      padding: 32px 28px;
+      box-shadow: 0 20px 45px rgba(0, 0, 0, 0.45);
+    }
+    .login-brand {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .login-title {
+      font-size: 1.35rem;
+      font-weight: 700;
+      text-align: center;
+      color: #f8fafc;
+    }
+    .login-subtitle {
+      font-size: 0.9rem;
+      color: #94a3b8;
+      text-align: center;
+      margin-bottom: 24px;
+    }
+    .form-group {
+      margin-bottom: 16px;
+    }
+    .form-group label {
+      display: block;
+      font-size: 0.88rem;
+      color: #cbd5e1;
+      margin-bottom: 6px;
+      font-weight: 600;
+    }
+    .form-group input {
+      width: 100%;
+    }
+    .btn-login-full {
+      width: 100%;
+      padding: 11px 16px;
+      font-size: 0.98rem;
+      background-color: #3b82f6;
+      color: #fff;
+      margin-top: 4px;
+    }
+    .login-error {
+      margin-top: 12px;
+      font-size: 0.86rem;
+      color: #f87171;
+      text-align: center;
+      min-height: 20px;
+    }
+
+    /* 登入成功後顯示的主平台容器 */
+    #dashboardApp {
+      display: none;
+    }
+
     header {
       background-color: #111827;
       border-bottom: 1px solid #1e293b;
@@ -33,7 +105,7 @@
       font-size: 0.9rem;
     }
     .brand h1 { font-size: 1.25rem; font-weight: 700; }
-    .auth-box { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .auth-box { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
     input, select {
       background-color: #1e293b;
       border: 1px solid #334155;
@@ -188,162 +260,185 @@
   </style>
 </head>
 <body>
-  <header>
-    <div class="brand">
-      <span class="badge">GSW #30</span>
-      <h1>CurryStat Analytics 數據分析平台</h1>
-    </div>
-    <div class="auth-box" id="authBox">
-      <input type="email" id="emailInput" value="analyst_s11359044@test.com" placeholder="分析師信箱" />
-      <input type="password" id="passwordInput" value="CurryMVP@2026" placeholder="密碼" />
-      <button class="btn-primary" onclick="login()">分析師登入</button>
-    </div>
-  </header>
-
-  <main class="container">
-    <!-- 左側：逐場比賽檢索 -->
-    <section class="card">
-      <div class="card-header">
-        <h2 class="card-title">逐場比賽技術統計檢索</h2>
-        <span class="source-pill" id="dataSourceBadge">來源: READY</span>
+  <!-- 1. 網頁一打開先顯示的登入畫面 -->
+  <section id="loginGate">
+    <div class="login-card">
+      <div class="login-brand">
+        <span class="badge">GSW #30</span>
       </div>
+      <h1 class="login-title">CurryStat Analytics 數據分析平台</h1>
+      <p class="login-subtitle">請先登入分析師帳號，驗證成功後進入分析儀表板</p>
 
-      <div class="filter-bar">
-        <select id="seasonInput" onchange="searchGames(1)">
-          <option value="">全部生涯賽季 (2009-10 ~ 2026-27)</option>
-          <option value="2026-27">2026-27 賽季</option>
-          <option value="2025-26">2025-26 賽季</option>
-          <option value="2024-25">2024-25 賽季</option>
-          <option value="2023-24">2023-24 賽季</option>
-          <option value="2022-23">2022-23 賽季</option>
-          <option value="2021-22">2021-22 賽季</option>
-          <option value="2020-21">2020-21 賽季</option>
-          <option value="2019-20">2019-20 賽季</option>
-          <option value="2018-19">2018-19 賽季</option>
-          <option value="2017-18">2017-18 賽季</option>
-          <option value="2016-17">2016-17 賽季</option>
-          <option value="2015-16">2015-16 賽季</option>
-          <option value="2014-15">2014-15 賽季</option>
-          <option value="2013-14">2013-14 賽季</option>
-          <option value="2012-13">2012-13 賽季</option>
-          <option value="2011-12">2011-12 賽季</option>
-          <option value="2010-11">2010-11 賽季</option>
-          <option value="2009-10">2009-10 賽季</option>
-        </select>
-        <input type="number" id="minPointsInput" value="0" min="0" placeholder="最低得分" />
-        <button class="btn-amber" onclick="searchGames(1)">執行複合查詢</button>
-      </div>
-
-      <table>
-        <thead>
-          <tr>
-            <th>日期</th>
-            <th>賽季 / 類型</th>
-            <th>對手</th>
-            <th>得分</th>
-            <th>三分球</th>
-            <th style="width: 78px; text-align: center;">操作</th>
-          </tr>
-        </thead>
-        <tbody id="gamesTableBody">
-          <tr><td colspan="6" style="text-align:center; color:#94a3b8;">載入中...</td></tr>
-        </tbody>
-      </table>
-
-      <div class="pagination">
-        <span id="pageInfo">第 1 / 1 頁</span>
-        <div style="display:flex; gap:8px;">
-          <button id="prevPageBtn" class="btn-shot" style="padding:5px 12px;" onclick="changePage(-1)">上一頁</button>
-          <button id="nextPageBtn" class="btn-shot" style="padding:5px 12px;" onclick="changePage(1)">下一頁</button>
+      <form id="loginForm" onsubmit="login(event)">
+        <div class="form-group">
+          <label for="emailInput">分析師信箱</label>
+          <input type="email" id="emailInput" value="analyst_s11359044@test.com" placeholder="分析師信箱" required />
         </div>
+        <div class="form-group">
+          <label for="passwordInput">密碼</label>
+          <input type="password" id="passwordInput" value="CurryMVP@2026" placeholder="密碼" required />
+        </div>
+        <button type="submit" id="loginBtn" class="btn-login-full">登入並進入分析平台</button>
+        <p id="loginError" class="login-error"></p>
+      </form>
+    </div>
+  </section>
+
+  <!-- 2. 登入成功後跳轉顯示的分析網站主畫面 -->
+  <div id="dashboardApp">
+    <header>
+      <div class="brand">
+        <span class="badge">GSW #30</span>
+        <h1>CurryStat Analytics 數據分析平台</h1>
       </div>
-    </section>
+      <div class="auth-box" id="authBox"></div>
+    </header>
 
-    <!-- 右側：投籃座標分佈圖 -->
-    <section class="card" id="shotChartSection">
-      <div class="card-header" style="margin-bottom: 6px;">
-        <h2 class="card-title">投籃座標分佈圖 (Shot Chart)</h2>
-        <span style="font-size:0.8rem; color:#94a3b8;">X: [-25, 25] | Y: [0, 47]</span>
-      </div>
-      <div id="currentGameLabel" style="font-size:0.9rem; color:#cbd5e1; display:flex; align-items:center; gap:8px;">目前檢視：尚未選擇比賽</div>
+    <main class="container">
+      <!-- 左側：逐場比賽檢索 -->
+      <section class="card">
+        <div class="card-header">
+          <h2 class="card-title">逐場比賽技術統計檢索</h2>
+          <span class="source-pill" id="dataSourceBadge">來源: READY</span>
+        </div>
 
-      <div class="court-wrapper">
-        <svg id="courtSvg" viewBox="0 0 400 376" width="100%" style="max-width: 440px; display: block; margin: 0 auto; background: #f6f6f6; overflow: visible;">
-          <!-- 標準 NBA 半場線條 (400 x 376 對應 50ft x 47ft，1ft = 8px) -->
-          <g id="courtLines" stroke="#4a4a4a" stroke-width="2" fill="none">
-            <!-- 球場四邊外框 -->
-            <rect x="1" y="1" width="398" height="374" />
+        <div class="filter-bar">
+          <select id="seasonInput" onchange="searchGames(1)">
+            <option value="">全部生涯賽季 (2009-10 ~ 2026-27)</option>
+            <option value="2026-27">2026-27 賽季</option>
+            <option value="2025-26">2025-26 賽季</option>
+            <option value="2024-25">2024-25 賽季</option>
+            <option value="2023-24">2023-24 賽季</option>
+            <option value="2022-23">2022-23 賽季</option>
+            <option value="2021-22">2021-22 賽季</option>
+            <option value="2020-21">2020-21 賽季</option>
+            <option value="2019-20">2019-20 賽季</option>
+            <option value="2018-19">2018-19 賽季</option>
+            <option value="2017-18">2017-18 賽季</option>
+            <option value="2016-17">2016-17 賽季</option>
+            <option value="2015-16">2015-16 賽季</option>
+            <option value="2014-15">2014-15 賽季</option>
+            <option value="2013-14">2013-14 賽季</option>
+            <option value="2012-13">2012-13 賽季</option>
+            <option value="2011-12">2011-12 賽季</option>
+            <option value="2010-11">2010-11 賽季</option>
+            <option value="2009-10">2009-10 賽季</option>
+          </select>
+          <input type="number" id="minPointsInput" value="0" min="0" placeholder="最低得分" />
+          <button class="btn-amber" onclick="searchGames(1)">執行複合查詢</button>
+        </div>
 
-            <!-- 底線頂部兩側短刻度線 -->
-            <line x1="112" y1="1" x2="112" y2="8" />
-            <line x1="288" y1="1" x2="288" y2="8" />
+        <table>
+          <thead>
+            <tr>
+              <th>日期</th>
+              <th>賽季 / 類型</th>
+              <th>對手</th>
+              <th>得分</th>
+              <th>三分球</th>
+              <th style="width: 78px; text-align: center;">操作</th>
+            </tr>
+          </thead>
+          <tbody id="gamesTableBody">
+            <tr><td colspan="6" style="text-align:center; color:#94a3b8;">載入中...</td></tr>
+          </tbody>
+        </table>
 
-            <!-- 雙層禁區 -->
-            <rect x="136" y="1" width="128" height="151" />
-            <rect x="152" y="1" width="96" height="151" />
-
-            <!-- 禁區兩側 4 組卡位短橫線 -->
-            <line x1="129" y1="56" x2="136" y2="56" />
-            <line x1="129" y1="64" x2="136" y2="64" />
-            <line x1="129" y1="88" x2="136" y2="88" />
-            <line x1="129" y1="112" x2="136" y2="112" />
-
-            <line x1="264" y1="56" x2="271" y2="56" />
-            <line x1="264" y1="64" x2="271" y2="64" />
-            <line x1="264" y1="88" x2="271" y2="88" />
-            <line x1="264" y1="112" x2="271" y2="112" />
-
-            <!-- 罰球圈 -->
-            <path d="M 152 152 A 48 48 0 0 0 248 152" />
-            <path d="M 152 152 A 48 48 0 0 1 248 152" stroke-dasharray="6,5" />
-
-            <!-- 籃板與籃框 -->
-            <line x1="176" y1="32" x2="224" y2="32" stroke-width="2.5" />
-            <circle cx="200" cy="42" r="6" />
-
-            <!-- 合理衝撞區半圓 -->
-            <line x1="168" y1="32" x2="168" y2="42" />
-            <line x1="232" y1="32" x2="232" y2="42" />
-            <path d="M 168 42 A 32 32 0 0 0 232 42" />
-
-            <!-- 三分線 -->
-            <line x1="24" y1="1" x2="24" y2="112" />
-            <line x1="376" y1="1" x2="376" y2="112" />
-            <path d="M 24 112 A 190 190 0 0 0 376 112" />
-
-            <!-- 底角三分直線終端向外延伸水平短線 -->
-            <line x1="1" y1="112" x2="24" y2="112" />
-            <line x1="376" y1="112" x2="399" y2="112" />
-
-            <!-- 兩側邊線中段短刻度線 -->
-            <line x1="1" y1="224" x2="18" y2="224" />
-            <line x1="382" y1="224" x2="399" y2="224" />
-
-            <!-- 中圈雙半圓 -->
-            <path d="M 152 375 A 48 48 0 0 1 248 375" />
-            <path d="M 184 375 A 16 16 0 0 1 216 375" />
-          </g>
-
-          <!-- 投籃點位圖層 -->
-          <g id="shotLayer"></g>
-        </svg>
-
-        <div class="court-footer">
-          <span id="fgSummary">FG%: <strong>--%</strong> (0/0)</span>
-          <div class="legend">
-            <span class="legend-item">
-              <svg width="14" height="14"><circle cx="7" cy="7" r="4.8" stroke="#3b66f5" stroke-width="1.8" fill="none"/></svg>
-              Made
-            </span>
-            <span class="legend-item">
-              <svg width="14" height="14"><path d="M 3 3 L 11 11 M 11 3 L 3 11" stroke="#c93b2b" stroke-width="1.8"/></svg>
-              Miss
-            </span>
+        <div class="pagination">
+          <span id="pageInfo">第 1 / 1 頁</span>
+          <div style="display:flex; gap:8px;">
+            <button id="prevPageBtn" class="btn-shot" style="padding:5px 12px;" onclick="changePage(-1)">上一頁</button>
+            <button id="nextPageBtn" class="btn-shot" style="padding:5px 12px;" onclick="changePage(1)">下一頁</button>
           </div>
         </div>
-      </div>
-    </section>
-  </main>
+      </section>
+
+      <!-- 右側：投籃座標分佈圖 -->
+      <section class="card" id="shotChartSection">
+        <div class="card-header" style="margin-bottom: 6px;">
+          <h2 class="card-title">投籃座標分佈圖 (Shot Chart)</h2>
+          <span style="font-size:0.8rem; color:#94a3b8;">X: [-25, 25] | Y: [0, 47]</span>
+        </div>
+        <div id="currentGameLabel" style="font-size:0.9rem; color:#cbd5e1; display:flex; align-items:center; gap:8px;">目前檢視：尚未選擇比賽</div>
+
+        <div class="court-wrapper">
+          <svg id="courtSvg" viewBox="0 0 400 376" width="100%" style="max-width: 440px; display: block; margin: 0 auto; background: #f6f6f6; overflow: visible;">
+            <!-- 標準 NBA 半場線條 (400 x 376 對應 50ft x 47ft，1ft = 8px) -->
+            <g id="courtLines" stroke="#4a4a4a" stroke-width="2" fill="none">
+              <!-- 球場四邊外框 -->
+              <rect x="1" y="1" width="398" height="374" />
+
+              <!-- 底線頂部兩側短刻度線 -->
+              <line x1="112" y1="1" x2="112" y2="8" />
+              <line x1="288" y1="1" x2="288" y2="8" />
+
+              <!-- 雙層禁區 -->
+              <rect x="136" y="1" width="128" height="151" />
+              <rect x="152" y="1" width="96" height="151" />
+
+              <!-- 禁區兩側 4 組卡位短橫線 -->
+              <line x1="129" y1="56" x2="136" y2="56" />
+              <line x1="129" y1="64" x2="136" y2="64" />
+              <line x1="129" y1="88" x2="136" y2="88" />
+              <line x1="129" y1="112" x2="136" y2="112" />
+
+              <line x1="264" y1="56" x2="271" y2="56" />
+              <line x1="264" y1="64" x2="271" y2="64" />
+              <line x1="264" y1="88" x2="271" y2="88" />
+              <line x1="264" y1="112" x2="271" y2="112" />
+
+              <!-- 罰球圈 -->
+              <path d="M 152 152 A 48 48 0 0 0 248 152" />
+              <path d="M 152 152 A 48 48 0 0 1 248 152" stroke-dasharray="6,5" />
+
+              <!-- 籃板與籃框 -->
+              <line x1="176" y1="32" x2="224" y2="32" stroke-width="2.5" />
+              <circle cx="200" cy="42" r="6" />
+
+              <!-- 合理衝撞區半圓 -->
+              <line x1="168" y1="32" x2="168" y2="42" />
+              <line x1="232" y1="32" x2="232" y2="42" />
+              <path d="M 168 42 A 32 32 0 0 0 232 42" />
+
+              <!-- 三分線 -->
+              <line x1="24" y1="1" x2="24" y2="112" />
+              <line x1="376" y1="1" x2="376" y2="112" />
+              <path d="M 24 112 A 190 190 0 0 0 376 112" />
+
+              <!-- 底角三分直線終端向外延伸水平短線 -->
+              <line x1="1" y1="112" x2="24" y2="112" />
+              <line x1="376" y1="112" x2="399" y2="112" />
+
+              <!-- 兩側邊線中段短刻度線 -->
+              <line x1="1" y1="224" x2="18" y2="224" />
+              <line x1="382" y1="224" x2="399" y2="224" />
+
+              <!-- 中圈雙半圓 -->
+              <path d="M 152 375 A 48 48 0 0 1 248 375" />
+              <path d="M 184 375 A 16 16 0 0 1 216 375" />
+            </g>
+
+            <!-- 投籃點位圖層 -->
+            <g id="shotLayer"></g>
+          </svg>
+
+          <div class="court-footer">
+            <span id="fgSummary">FG%: <strong>--%</strong> (0/0)</span>
+            <div class="legend">
+              <span class="legend-item">
+                <svg width="14" height="14"><circle cx="7" cy="7" r="4.8" stroke="#3b66f5" stroke-width="1.8" fill="none"/></svg>
+                Made
+              </span>
+              <span class="legend-item">
+                <svg width="14" height="14"><path d="M 3 3 L 11 11 M 11 3 L 3 11" stroke="#c93b2b" stroke-width="1.8"/></svg>
+                Miss
+              </span>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
 
   <script>
     const PAGE_SIZE = 15;
@@ -351,6 +446,7 @@
     let totalPages = 1;
     let authToken = localStorage.getItem('curry_jwt') || '';
     let currentUser = JSON.parse(localStorage.getItem('curry_user') || 'null');
+    let hasLoadedDashboard = false;
 
     // 取得 NBA 球隊官方 Logo 網址 (包含 ESPN 縮寫與歷史隊名對應)
     function getTeamLogoUrl(teamCode) {
@@ -379,12 +475,25 @@
           <span style="color:#34d399; font-weight:600; font-size:0.9rem;">已登入：${currentUser.username}</span>
           <button class="btn-danger" onclick="logout()">登出</button>
         `;
+      }
+    }
+
+    function syncViewByAuthState() {
+      const loginGate = document.getElementById('loginGate');
+      const dashboardApp = document.getElementById('dashboardApp');
+
+      if (authToken && currentUser) {
+        loginGate.style.display = 'none';
+        dashboardApp.style.display = 'block';
+        updateAuthUI();
+        if (!hasLoadedDashboard) {
+          hasLoadedDashboard = true;
+          searchGames(1);
+        }
       } else {
-        box.innerHTML = `
-          <input type="email" id="emailInput" value="analyst_s11359044@test.com" placeholder="分析師信箱" />
-          <input type="password" id="passwordInput" value="CurryMVP@2026" placeholder="密碼" />
-          <button class="btn-primary" onclick="login()">分析師登入</button>
-        `;
+        loginGate.style.display = 'flex';
+        dashboardApp.style.display = 'none';
+        hasLoadedDashboard = false;
       }
     }
 
@@ -406,23 +515,38 @@
         : { label: '例行賽', cls: 'type-regular' };
     }
 
-    async function login() {
-      const email = document.getElementById('emailInput').value;
+    async function login(event) {
+      if (event) event.preventDefault();
+      const email = document.getElementById('emailInput').value.trim();
       const password = document.getElementById('passwordInput').value;
-      const res = await fetch('/api/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password })
-      });
-      const data = await res.json();
-      if (res.ok) {
-        authToken = data.access_token;
-        currentUser = data.user;
-        localStorage.setItem('curry_jwt', authToken);
-        localStorage.setItem('curry_user', JSON.stringify(currentUser));
-        updateAuthUI();
-      } else {
-        alert(data.error || '登入失敗');
+      const errorEl = document.getElementById('loginError');
+      const loginBtn = document.getElementById('loginBtn');
+
+      errorEl.textContent = '';
+      loginBtn.disabled = true;
+      loginBtn.textContent = '驗證中...';
+
+      try {
+        const res = await fetch('/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, password })
+        });
+        const data = await res.json();
+        if (res.ok && data.access_token) {
+          authToken = data.access_token;
+          currentUser = data.user;
+          localStorage.setItem('curry_jwt', authToken);
+          localStorage.setItem('curry_user', JSON.stringify(currentUser));
+          syncViewByAuthState();
+        } else {
+          errorEl.textContent = data.error || '登入失敗，請檢查帳號與密碼';
+        }
+      } catch (err) {
+        errorEl.textContent = '無法連線至伺服器，請稍後再試';
+      } finally {
+        loginBtn.disabled = false;
+        loginBtn.textContent = '登入並進入分析平台';
       }
     }
 
@@ -437,7 +561,8 @@
       currentUser = null;
       localStorage.removeItem('curry_jwt');
       localStorage.removeItem('curry_user');
-      updateAuthUI();
+      document.getElementById('loginError').textContent = '';
+      syncViewByAuthState();
     }
 
     async function searchGames(page = 1) {
@@ -564,7 +689,7 @@
 
     async function addBookmark(gameId) {
       if (!authToken) {
-        alert('請先在右上角點擊「分析師登入」再收藏比賽！');
+        alert('請先登入分析師帳號再收藏比賽！');
         return;
       }
       const notes = prompt('輸入戰術備註（可留白）：', 'Curry 經典表現');
@@ -582,8 +707,7 @@
       alert(data.message || data.error);
     }
 
-    updateAuthUI();
-    searchGames(1);
+    syncViewByAuthState();
   </script>
 </body>
 </html>
