@@ -428,7 +428,7 @@ app.get('/api/games/:gameId/shots', async (req, res) => {
 });
 
 // ==========================================
-// API 路由 4：新增比賽收藏書籤 (受 JWT 保護)
+// API 路由 4：比賽收藏書籤（新增/查詢/刪除，受 JWT 保護）
 // ==========================================
 app.post('/api/bookmarks', authenticateToken, async (req, res) => {
   try {
@@ -440,6 +440,44 @@ app.post('/api/bookmarks', authenticateToken, async (req, res) => {
       [req.user.user_id, game_id, notes || '']
     );
     res.status(201).json({ message: '已成功加入比賽戰術收藏！' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.get('/api/bookmarks', authenticateToken, async (req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT b.bookmark_id, b.game_id, b.notes, b.created_at,
+              g.game_date, g.season, g.is_home, g.is_win,
+              g.points, g.three_pointers_made, g.three_pointers_attempted,
+              t.team_code, t.team_name AS opponent_name
+       FROM Bookmarks b
+       JOIN Games g ON b.game_id = g.game_id
+       JOIN Teams t ON g.opponent_team_id = t.team_id
+       WHERE b.user_id = $1
+       ORDER BY b.created_at DESC`,
+      [req.user.user_id]
+    );
+    res.json({ data: result.rows });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.delete('/api/bookmarks/:gameId', authenticateToken, async (req, res) => {
+  try {
+    const { gameId } = req.params;
+    const deleted = await pool.query(
+      `DELETE FROM Bookmarks
+       WHERE user_id = $1 AND game_id = $2
+       RETURNING bookmark_id, game_id`,
+      [req.user.user_id, gameId]
+    );
+    if (deleted.rowCount === 0) {
+      return res.status(404).json({ error: '找不到該筆收藏' });
+    }
+    res.json({ message: '已取消收藏', deleted: deleted.rows[0] });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
