@@ -8,14 +8,9 @@ export function getAuthState() {
   return { token: authToken, user: currentUser };
 }
 
-export function fillDemoCredentials() {
-  document.getElementById('emailInput').value = 'analyst_s11359044@test.com';
-  document.getElementById('passwordInput').value = 'CurryMVP@2026';
-  document.getElementById('loginError').textContent = '';
-}
-
 export function focusEmailInput() {
-  document.getElementById('emailInput').focus();
+  const emailEl = document.getElementById('emailInput');
+  if (emailEl) emailEl.focus();
 }
 
 export function renderHeaderAuthBox(onLogout) {

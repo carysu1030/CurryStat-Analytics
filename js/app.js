@@ -1,6 +1,5 @@
 import {
   getAuthState,
-  fillDemoCredentials,
   focusEmailInput,
   renderHeaderAuthBox,
   loginRequest,
@@ -59,8 +58,11 @@ document.getElementById('loginForm').addEventListener('submit', async (event) =>
   }
 });
 
-document.getElementById('useDemoBtn').addEventListener('click', fillDemoCredentials);
-document.getElementById('portalFocusBtn').addEventListener('click', focusEmailInput);
+const portalFocusBtn = document.getElementById('portalFocusBtn');
+if (portalFocusBtn) {
+  portalFocusBtn.addEventListener('click', focusEmailInput);
+}
+
 document.getElementById('searchGamesBtn').addEventListener('click', () => searchGames(1));
 document.getElementById('prevPageBtn').addEventListener('click', () => changePage(-1));
 document.getElementById('nextPageBtn').addEventListener('click', () => changePage(1));
