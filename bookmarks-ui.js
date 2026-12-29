@@ -1,11 +1,50 @@
 (() => {
+  // 1. 攔截 auth 回應，自動同步 access_token（保留原本登入邏輯）
+  const origFetch = window.fetch.bind(window);
+  window.fetch = async (...args) => {
+    const res = await origFetch(...args);
+    try {
+      const url = typeof args[0] === 'string' ? args[0] : args[0]?.url || '';
+      if (url.includes('/api/auth/login') || url.includes('/api/auth/refresh')) {
+        const clone = res.clone();
+        const data = await clone.json().catch(() => null);
+        if (data?.access_token) {
+          window.__accessToken = data.access_token;
+          try {
+            localStorage.setItem('curry_jwt', data.access_token);
+          } catch {
+            // 忽略 storage 限制
+          }
+          scheduleLoadBookmarks();
+        }
+      } else if (url.includes('/api/auth/logout') && res.ok) {
+        window.__accessToken = '';
+        try {
+          localStorage.removeItem('curry_jwt');
+        } catch {
+          // 忽略 storage 限制
+        }
+        state.map.clear();
+        renderDrawer();
+        scheduleDecorate();
+      }
+    } catch {
+      // 忽略非 JSON 回應
+    }
+    return res;
+  };
+
   const getToken = () =>
     window.__accessToken || localStorage.getItem('curry_jwt') || window.__oldToken || '';
 
   const state = {
-    map: new Map() // game_id -> bookmark record
+    map: new Map(), // game_id -> bookmark record
+    syncTimer: null,
+    loadTimer: null,
+    decorating: false
   };
 
+  // 2. 注入輕量樣式
   const style = document.createElement('style');
   style.textContent = `
     #bm-fab {
@@ -15,7 +54,7 @@
       box-shadow: 0 8px 24px rgba(0,0,0,.22);
     }
     .bm-star-btn {
-      margin-left: 8px; padding: 2px 8px; border-radius: 6px;
+      margin-left: 6px; padding: 2px 8px; border-radius: 6px;
       border: 1px solid #cbd5e1; background: #fff; color: #334155;
       cursor: pointer; font-size: 12px;
     }
@@ -47,8 +86,10 @@
   `;
   document.head.appendChild(style);
 
+  // 3. 浮動按鈕與右側抽屜
   const fab = document.createElement('button');
   fab.id = 'bm-fab';
+  fab.type = 'button';
   fab.textContent = '★ 我的收藏 (0)';
 
   const drawer = document.createElement('aside');
@@ -56,7 +97,7 @@
   drawer.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;">
       <strong>已收藏比賽戰術</strong>
-      <button id="bm-close" class="bm-btn" style="background:#334155;color:#fff;">關閉</button>
+      <button id="bm-close" type="button" class="bm-btn" style="background:#334155;color:#fff;">關閉</button>
     </div>
     <div id="bm-list"></div>
   `;
@@ -70,9 +111,10 @@
     if (drawer.classList.contains('open')) await loadBookmarks();
   });
 
+  // 4. API 呼叫
   async function api(url, options = {}) {
     const token = getToken();
-    const res = await fetch(url, {
+    const res = await origFetch(url, {
       ...options,
       headers: {
         'Content-Type': 'application/json',
@@ -90,7 +132,7 @@
     if (!getToken()) {
       state.map.clear();
       renderDrawer();
-      decorateGameRows();
+      scheduleDecorate();
       return;
     }
     try {
@@ -99,10 +141,15 @@
       const { data = [] } = await res.json();
       state.map = new Map(data.map((item) => [item.game_id, item]));
       renderDrawer();
-      decorateGameRows();
+      scheduleDecorate();
     } catch {
       // 未登入或 Token 失效時靜默保留原畫面
     }
+  }
+
+  function scheduleLoadBookmarks() {
+    clearTimeout(state.loadTimer);
+    state.loadTimer = setTimeout(loadBookmarks, 150);
   }
 
   async function saveBookmark(gameId, notes = '') {
@@ -130,6 +177,7 @@
     await loadBookmarks();
   }
 
+  // 5. 渲染抽屜
   function renderDrawer() {
     fab.textContent = `★ 我的收藏 (${state.map.size})`;
     if (!getToken()) {
@@ -153,8 +201,8 @@
         </div>
         <textarea class="bm-notes" rows="2" placeholder="輸入戰術筆記...">${item.notes || ''}</textarea>
         <div class="bm-actions">
-          <button class="bm-btn bm-save">儲存筆記</button>
-          <button class="bm-btn bm-del">移除</button>
+          <button type="button" class="bm-btn bm-save">儲存筆記</button>
+          <button type="button" class="bm-btn bm-del">移除</button>
         </div>
       `;
       const textarea = card.querySelector('.bm-notes');
@@ -164,48 +212,81 @@
     }
   }
 
+  // 6. 防重入的表格列裝飾（只監聽 #gamesTableBody，修改 DOM 前先 disconnect）
   const uuidRe = /[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/i;
+
   function decorateGameRows() {
-    const candidates = document.querySelectorAll('tr, [data-game-id], .game-row, .game-card');
-    candidates.forEach((el) => {
-      if (el.closest('#bm-drawer')) return;
-      const gameId =
-        el.dataset.gameId ||
-        el.getAttribute('data-game-id') ||
-        el.textContent.match(uuidRe)?.[0];
-      if (!gameId) return;
+    if (state.decorating) return;
+    state.decorating = true;
+    observer.disconnect();
 
-      let btn = el.querySelector('.bm-star-btn');
-      if (!btn) {
-        btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'bm-star-btn';
-        btn.addEventListener('click', async (ev) => {
-          ev.stopPropagation();
-          if (!getToken()) {
-            alert('請先登入再使用收藏功能');
-            return;
-          }
-          if (state.map.has(gameId)) {
-            await removeBookmark(gameId);
-          } else {
-            const notes = prompt('新增戰術筆記（可留白）：', '') ?? '';
-            await saveBookmark(gameId, notes);
-          }
-        });
-        const target = el.lastElementChild || el;
-        target.appendChild(btn);
-      }
+    try {
+      const tbody = document.getElementById('gamesTableBody');
+      const candidates = tbody
+        ? tbody.querySelectorAll('tr')
+        : document.querySelectorAll('tr, [data-game-id], .game-row, .game-card');
 
-      const saved = state.map.has(gameId);
-      btn.classList.toggle('is-saved', saved);
-      btn.textContent = saved ? '★ 已收藏' : '☆ 收藏';
-    });
+      candidates.forEach((el) => {
+        if (el.closest('#bm-drawer')) return;
+        const gameId =
+          el.dataset.gameId ||
+          el.getAttribute('data-game-id') ||
+          el.textContent.match(uuidRe)?.[0];
+        if (!gameId) return;
+
+        let btn = el.querySelector('.bm-star-btn');
+        if (!btn) {
+          btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'bm-star-btn';
+          btn.addEventListener('click', async (ev) => {
+            ev.stopPropagation();
+            if (!getToken()) {
+              alert('請先登入再使用收藏功能');
+              return;
+            }
+            if (state.map.has(gameId)) {
+              await removeBookmark(gameId);
+            } else {
+              const notes = prompt('新增戰術筆記（可留白）：', '') ?? '';
+              await saveBookmark(gameId, notes);
+            }
+          });
+          const target = el.lastElementChild || el;
+          target.appendChild(btn);
+        }
+
+        const saved = state.map.has(gameId);
+        const nextText = saved ? '★ 已收藏' : '☆ 收藏';
+        if (btn.textContent !== nextText) btn.textContent = nextText;
+        btn.classList.toggle('is-saved', saved);
+      });
+    } finally {
+      state.decorating = false;
+      startObserver();
+    }
   }
 
-  const observer = new MutationObserver(() => decorateGameRows());
-  observer.observe(document.body, { childList: true, subtree: true });
+  function scheduleDecorate() {
+    clearTimeout(state.syncTimer);
+    state.syncTimer = setTimeout(decorateGameRows, 150);
+  }
+
+  const observer = new MutationObserver((mutations) => {
+    const meaningful = mutations.some((m) =>
+      [...m.addedNodes].some(
+        (n) => n.nodeType === 1 && !n.classList?.contains('bm-star-btn')
+      )
+    );
+    if (meaningful) scheduleDecorate();
+  });
+
+  function startObserver() {
+    const target = document.getElementById('gamesTableBody') || document.body;
+    observer.observe(target, { childList: true, subtree: true });
+  }
 
   loadBookmarks();
-  window.addEventListener('storage', loadBookmarks);
+  startObserver();
+  window.addEventListener('storage', scheduleLoadBookmarks);
 })();
