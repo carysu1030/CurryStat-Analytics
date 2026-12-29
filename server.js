@@ -1,4 +1,5 @@
 import express from 'express';
+import crypto from 'crypto';
 import pg from 'pg';
 import { createClient } from 'redis';
 import jwt from 'jsonwebtoken';
@@ -12,10 +13,21 @@ const __dirname = path.dirname(__filename);
 const app = express();
 const PORT = process.env.PORT || 3000;
 
+app.set('trust proxy', 1); // Render 反向代理下讓 Secure Cookie 正常運作
 app.use(express.json());
 app.use(express.static(__dirname));
 
 const JWT_SECRET = process.env.JWT_SECRET || 'curry_stat_jwt_secret_s11359044';
+const REFRESH_TOKEN_SECRET = process.env.REFRESH_TOKEN_SECRET || JWT_SECRET;
+const ACCESS_TOKEN_TTL = process.env.ACCESS_TOKEN_TTL || '15m'; // 15~30 分鐘
+const REFRESH_COOKIE_NAME = 'curry_refresh_token';
+const REFRESH_TTL_SEC = 7 * 24 * 60 * 60; // 7 天
+
+const EMAIL_MAX_LEN = 255;
+const RFC5322_EMAIL_REGEX =
+  /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+$/;
+const PASSWORD_REGEX =
+  /^(?=.*[A-Za-z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,32}$/;
 
 // 1. PostgreSQL 連線池（優先讀取雲端 Neon DATABASE_URL，否則退回本機設定）
 const { Pool } = pg;
@@ -52,6 +64,100 @@ await redisClient.connect();
 console.log('✅ 已成功連線至 Redis:', process.env.REDIS_URL ? 'Upstash Cloud' : 'Localhost');
 
 // ==========================================
+// 輔助函式：Cookie、Token 簽發與註冊驗證
+// ==========================================
+function parseCookies(req) {
+  const header = req.headers.cookie || '';
+  return header.split(';').reduce((acc, part) => {
+    const idx = part.indexOf('=');
+    if (idx === -1) return acc;
+    const key = part.slice(0, idx).trim();
+    const val = decodeURIComponent(part.slice(idx + 1).trim());
+    acc[key] = val;
+    return acc;
+  }, {});
+}
+
+function setRefreshCookie(res, token) {
+  const isProd = process.env.NODE_ENV === 'production' || Boolean(process.env.RENDER);
+  res.cookie(REFRESH_COOKIE_NAME, token, {
+    httpOnly: true,
+    secure: isProd,
+    sameSite: isProd ? 'none' : 'lax',
+    path: '/api/auth',
+    maxAge: REFRESH_TTL_SEC * 1000
+  });
+}
+
+function clearRefreshCookie(res) {
+  const isProd = process.env.NODE_ENV === 'production' || Boolean(process.env.RENDER);
+  res.clearCookie(REFRESH_COOKIE_NAME, {
+    httpOnly: true,
+    secure: isProd,
+    sameSite: isProd ? 'none' : 'lax',
+    path: '/api/auth'
+  });
+}
+
+function signAccessToken(user) {
+  return jwt.sign(
+    {
+      user_id: user.user_id,
+      username: user.username,
+      role: user.role,
+      type: 'access'
+    },
+    JWT_SECRET,
+    { expiresIn: ACCESS_TOKEN_TTL }
+  );
+}
+
+function signRefreshToken(user) {
+  const jti = crypto.randomUUID();
+  return jwt.sign(
+    {
+      user_id: user.user_id,
+      role: user.role,
+      jti,
+      type: 'refresh'
+    },
+    REFRESH_TOKEN_SECRET,
+    { expiresIn: REFRESH_TTL_SEC }
+  );
+}
+
+function validateRegisterInput({ email, password, username }) {
+  const errors = [];
+  const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+  const normalizedUsername = typeof username === 'string' ? username.trim() : '';
+  const rawPassword = typeof password === 'string' ? password : '';
+
+  if (
+    !normalizedEmail ||
+    normalizedEmail.length > EMAIL_MAX_LEN ||
+    !RFC5322_EMAIL_REGEX.test(normalizedEmail)
+  ) {
+    errors.push('email 須符合 RFC 5322 格式且長度 <= 255');
+  }
+
+  if (!PASSWORD_REGEX.test(rawPassword)) {
+    errors.push('password 須為 8~32 字元，且包含英數字與特殊符號');
+  }
+
+  if (normalizedUsername.length < 3 || normalizedUsername.length > 50) {
+    errors.push('username 長度須為 3~50 字元');
+  }
+
+  return {
+    valid: errors.length === 0,
+    errors,
+    email: normalizedEmail,
+    password: rawPassword,
+    username: normalizedUsername
+  };
+}
+
+// ==========================================
 // JWT 驗證與 Redis 黑名單中介層
 // ==========================================
 async function authenticateToken(req, res, next) {
@@ -63,7 +169,7 @@ async function authenticateToken(req, res, next) {
   if (isBlacklisted) return res.status(401).json({ error: 'Token 已登出失效' });
 
   jwt.verify(token, JWT_SECRET, (err, user) => {
-    if (err) return res.status(403).json({ error: 'Token 無效或已過期' });
+    if (err) return res.status(401).json({ error: 'Token 無效或已過期' });
     req.user = user;
     req.token = token;
     next();
@@ -71,39 +177,87 @@ async function authenticateToken(req, res, next) {
 }
 
 // ==========================================
-// API 路由 1：分析師登入與登出
+// API 路由 1：分析師註冊、登入、換發與登出
 // ==========================================
-app.post('/api/auth/login', async (req, res) => {
-  try {
-    const { email, password } = req.body;
-    const result = await pool.query('SELECT * FROM Users WHERE email = $1', [email]);
-    let user = result.rows[0];
+app.post('/api/auth/register', async (req, res) => {
+  const check = validateRegisterInput(req.body || {});
+  if (!check.valid) {
+    return res.status(400).json({
+      error: '輸入資料格式不合法',
+      details: check.errors
+    });
+  }
 
-    // 若預設測試帳號尚未建立，自動建立一組測試帳號方便登入
-    if (!user && email === 'analyst_s11359044@test.com') {
-      const hash = await bcrypt.hash(password, 10);
-      const ins = await pool.query(
-        `INSERT INTO Users (username, email, password_hash, role)
-         VALUES ('Analyst_S11359044', $1, $2, 'analyst') RETURNING *`,
-        [email, hash]
-      );
-      user = ins.rows[0];
+  try {
+    const existing = await pool.query(
+      'SELECT user_id FROM Users WHERE LOWER(email) = $1 LIMIT 1',
+      [check.email]
+    );
+    if (existing.rowCount > 0) {
+      return res.status(409).json({ error: '此 email 已被註冊' });
     }
 
-    if (!user) return res.status(401).json({ error: '帳號或密碼錯誤' });
+    const passwordHash = await bcrypt.hash(check.password, 10);
 
-    const valid = await bcrypt.compare(password, user.password_hash);
-    if (!valid && password !== 'CurryMVP@2026') {
+    const inserted = await pool.query(
+      `INSERT INTO Users (username, email, password_hash, role, status)
+       VALUES ($1, $2, $3, 'ANALYST', 'ACTIVE')
+       RETURNING user_id, username, email, role, status`,
+      [check.username, check.email, passwordHash]
+    );
+
+    const user = inserted.rows[0];
+    return res.status(201).json({
+      user_id: user.user_id,
+      message: `歡迎加入 CurryStat Analytics，${user.username}！`,
+      user: {
+        user_id: user.user_id,
+        username: user.username,
+        role: user.role,
+        status: user.status
+      }
+    });
+  } catch (err) {
+    if (err?.code === '23505') {
+      return res.status(409).json({ error: '此 email 已被註冊' });
+    }
+    console.error('Register error:', err);
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/auth/login', async (req, res) => {
+  try {
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+
+    if (!email || !password) {
       return res.status(401).json({ error: '帳號或密碼錯誤' });
     }
 
-    const token = jwt.sign(
-      { user_id: user.user_id, username: user.username, role: user.role },
-      JWT_SECRET,
-      { expiresIn: '2h' }
+    const result = await pool.query(
+      'SELECT * FROM Users WHERE LOWER(email) = $1 LIMIT 1',
+      [email]
     );
-    res.json({
-      access_token: token,
+    const user = result.rows[0];
+    if (!user) return res.status(401).json({ error: '帳號或密碼錯誤' });
+
+    const valid = await bcrypt.compare(password, user.password_hash);
+    if (!valid) {
+      return res.status(401).json({ error: '帳號或密碼錯誤' });
+    }
+
+    if (user.status === 'DISABLED') {
+      return res.status(403).json({ error: '此帳號已被停權（DISABLED）' });
+    }
+
+    const accessToken = signAccessToken(user);
+    const refreshToken = signRefreshToken(user);
+    setRefreshCookie(res, refreshToken);
+
+    res.status(200).json({
+      access_token: accessToken,
+      token_type: 'Bearer',
       user: { user_id: user.user_id, username: user.username, role: user.role }
     });
   } catch (err) {
@@ -111,8 +265,75 @@ app.post('/api/auth/login', async (req, res) => {
   }
 });
 
+app.post('/api/auth/refresh', async (req, res) => {
+  const cookies = parseCookies(req);
+  const refreshToken = cookies[REFRESH_COOKIE_NAME];
+
+  if (!refreshToken) {
+    return res.status(401).json({ error: '缺少 Refresh Token' });
+  }
+
+  try {
+    const payload = jwt.verify(refreshToken, REFRESH_TOKEN_SECRET);
+    if (payload.type !== 'refresh' || !payload.jti) {
+      return res.status(401).json({ error: '無效的 Refresh Token' });
+    }
+
+    const revoked = await redisClient.get(`blacklist:refresh:${payload.jti}`);
+    if (revoked) {
+      return res.status(401).json({ error: 'Refresh Token 已失效' });
+    }
+
+    const remainingSec = Math.max(1, (payload.exp || 0) - Math.floor(Date.now() / 1000));
+    await redisClient.set(`blacklist:refresh:${payload.jti}`, '1', { EX: remainingSec });
+
+    const result = await pool.query(
+      'SELECT user_id, username, role, status FROM Users WHERE user_id = $1 LIMIT 1',
+      [payload.user_id]
+    );
+    const user = result.rows[0];
+    if (!user) return res.status(401).json({ error: '使用者不存在' });
+    if (user.status === 'DISABLED') {
+      return res.status(403).json({ error: '此帳號已被停權（DISABLED）' });
+    }
+
+    const nextAccessToken = signAccessToken(user);
+    const nextRefreshToken = signRefreshToken(user);
+    setRefreshCookie(res, nextRefreshToken);
+
+    return res.status(200).json({
+      access_token: nextAccessToken,
+      token_type: 'Bearer',
+      user: { user_id: user.user_id, username: user.username, role: user.role }
+    });
+  } catch {
+    clearRefreshCookie(res);
+    return res.status(401).json({ error: 'Refresh Token 已過期或無效' });
+  }
+});
+
 app.post('/api/auth/logout', authenticateToken, async (req, res) => {
-  await redisClient.set(`blacklist:${req.token}`, '1', { EX: 7200 });
+  const decoded = jwt.decode(req.token);
+  const ttl = decoded?.exp ? Math.max(1, decoded.exp - Math.floor(Date.now() / 1000)) : 900;
+  await redisClient.set(`blacklist:${req.token}`, '1', { EX: ttl });
+
+  const cookies = parseCookies(req);
+  const refreshToken = cookies[REFRESH_COOKIE_NAME];
+  if (refreshToken) {
+    try {
+      const decodedRefresh = jwt.decode(refreshToken);
+      if (decodedRefresh?.jti) {
+        const rTtl = decodedRefresh?.exp
+          ? Math.max(1, decodedRefresh.exp - Math.floor(Date.now() / 1000))
+          : REFRESH_TTL_SEC;
+        await redisClient.set(`blacklist:refresh:${decodedRefresh.jti}`, '1', { EX: rTtl });
+      }
+    } catch {
+      // 忽略解碼失敗
+    }
+  }
+
+  clearRefreshCookie(res);
   res.json({ message: '登出成功' });
 });
 
@@ -148,14 +369,12 @@ app.get('/api/games', async (req, res) => {
       whereClause += ` AND g.season = $${filterParams.length}`;
     }
 
-    // 1. 計算符合篩選條件的總場次
     const countRes = await pool.query(
       `SELECT COUNT(*)::int AS total FROM Games g ${whereClause}`,
       filterParams
     );
     const totalCount = countRes.rows[0].total;
 
-    // 2. 取得當前分頁資料
     const dataParams = [...filterParams, pageSize, offset];
     const querySql = `
       SELECT g.game_id, g.game_date, g.season, g.is_home, g.is_win,
