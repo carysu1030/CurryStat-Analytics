@@ -7,26 +7,25 @@ body {
   line-height: 1.5;
 }
 
-/* 左右雙欄全螢幕登入介面 */
+/* 左右雙欄全螢幕登入介面：鎖定剛好一個視窗大小，不出現捲軸 */
 #loginGate {
-  min-height: 100vh;
+  height: 100vh;
   width: 100%;
+  overflow: hidden;
   display: grid;
   grid-template-columns: 1fr 1.15fr;
   background: linear-gradient(180deg, #e0f2fe 0%, #bae6fd 100%);
   color: #0f172a;
 }
-@media (max-width: 900px) {
-  #loginGate { grid-template-columns: 1fr; }
-  .login-art-pane { min-height: 360px; height: 60vh; }
-}
+
 .login-form-pane {
   position: relative;
   z-index: 1;
+  height: 100vh;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 40px 32px;
+  padding: 24px 32px;
   background: linear-gradient(180deg, #e0f2fe 0%, #bae6fd 100%);
 }
 .login-box {
@@ -45,10 +44,10 @@ body {
   font-size: 0.92rem;
   color: #475569;
   text-align: center;
-  margin-bottom: 28px;
+  margin-bottom: 24px;
 }
 .light-group {
-  margin-bottom: 16px;
+  margin-bottom: 14px;
 }
 .light-group label {
   display: block;
@@ -78,7 +77,7 @@ body {
   align-items: center;
   font-size: 0.85rem;
   color: #1e293b;
-  margin-bottom: 20px;
+  margin-bottom: 18px;
 }
 .remember-label {
   display: flex;
@@ -134,7 +133,7 @@ body {
   background-color: #f0f9ff;
 }
 .login-footer-note {
-  margin-top: 18px;
+  margin-top: 16px;
   text-align: center;
   font-size: 0.84rem;
   color: #475569;
@@ -144,7 +143,7 @@ body {
   font-weight: 700;
 }
 .login-error {
-  margin-top: 12px;
+  margin-top: 10px;
   font-size: 0.86rem;
   color: #dc2626;
   text-align: center;
@@ -152,13 +151,12 @@ body {
   font-weight: 600;
 }
 
-/* 右側塗鴉插畫區：淡藍底填滿、圖片貼齊鋪滿並置於最上層 */
+/* 右側塗鴉插畫區：鎖定 100vh、淡藍底填滿、圖片貼齊鋪滿並置於最上層 */
 .login-art-pane {
   position: relative;
   z-index: 10;
   width: 100%;
-  height: 100%;
-  min-height: 100vh;
+  height: 100vh;
   background: linear-gradient(180deg, #e0f2fe 0%, #bae6fd 100%);
   overflow: hidden;
   padding: 0;
@@ -170,9 +168,27 @@ body {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: center;
+  object-position: top center;
   border-radius: 0;
   display: block;
+}
+
+/* 小螢幕保留捲動，不裁斷表單 */
+@media (max-width: 900px) {
+  #loginGate {
+    grid-template-columns: 1fr;
+    height: auto;
+    min-height: 100vh;
+    overflow: auto;
+  }
+  .login-form-pane {
+    height: auto;
+    min-height: 60vh;
+  }
+  .login-art-pane {
+    height: 60vh;
+    min-height: 360px;
+  }
 }
 
 /* 登入成功後顯示的主平台容器 */
