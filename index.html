@@ -7,42 +7,48 @@
   <link rel="stylesheet" href="./css/styles.css" />
 </head>
 <body>
-  <!-- 模組 1：全螢幕雙欄登入介面 -->
+  <!-- 模組 1：全螢幕雙欄登入／註冊介面 -->
   <section id="loginGate">
     <div class="login-form-pane">
       <div class="login-box">
         <h1 class="login-heading">Curry生涯數據庫</h1>
         <p class="login-sub">Stephen Curry 逐場數據與投籃熱區分析系統</p>
 
+        <div style="display:flex; gap:8px; margin-bottom:16px;">
+          <button type="button" id="tabLoginBtn" class="btn-signin-blue" style="padding:8px 12px; font-size:0.9rem;">登入</button>
+          <button type="button" id="tabRegisterBtn" class="btn-outline-pill" style="margin-top:0; padding:8px 12px; font-size:0.9rem;">分析師註冊</button>
+        </div>
+
         <form id="loginForm">
           <div class="light-group">
-  <label for="emailInput">Email</label>
-  <input
-    type="email"
-    id="emailInput"
-    class="light-input"
-    placeholder="Enter your email"
-    required
-  />
-</div>
+            <label for="emailInput">Email</label>
+            <input
+              type="email"
+              id="emailInput"
+              class="light-input"
+              placeholder="Enter your email"
+              maxlength="255"
+              required
+            />
+          </div>
 
-<div class="light-group">
-  <label for="passwordInput">Password</label>
-  <input
-    type="password"
-    id="passwordInput"
-    class="light-input"
-    placeholder="••••••••••••"
-    required
-  />
-</div>
+          <div class="light-group">
+            <label for="passwordInput">Password</label>
+            <input
+              type="password"
+              id="passwordInput"
+              class="light-input"
+              placeholder="••••••••••••"
+              required
+            />
+          </div>
 
-<div class="login-meta-row">
-  <label class="remember-label">
-    <input type="checkbox" id="rememberMeInput" checked />
-    <span>Remember me</span>
-  </label>
-</div>
+          <div class="login-meta-row">
+            <label class="remember-label">
+              <input type="checkbox" id="rememberMeInput" checked />
+              <span>Remember me</span>
+            </label>
+          </div>
 
           <button type="submit" id="loginBtn" class="btn-signin-blue">Sign in</button>
 
@@ -52,6 +58,49 @@
           </button>
 
           <p id="loginError" class="login-error"></p>
+        </form>
+
+        <form id="registerForm" style="display:none;" novalidate>
+          <div class="light-group">
+            <label for="regUsernameInput">Username (3–50 字元)</label>
+            <input
+              type="text"
+              id="regUsernameInput"
+              class="light-input"
+              placeholder="例如：curry_analyst"
+              minlength="3"
+              maxlength="50"
+              required
+            />
+          </div>
+
+          <div class="light-group">
+            <label for="regEmailInput">Email (≤255)</label>
+            <input
+              type="email"
+              id="regEmailInput"
+              class="light-input"
+              placeholder="analyst@example.com"
+              maxlength="255"
+              required
+            />
+          </div>
+
+          <div class="light-group">
+            <label for="regPasswordInput">Password (8–32 字元，含英數與特殊符號)</label>
+            <input
+              type="password"
+              id="regPasswordInput"
+              class="light-input"
+              placeholder="例如：CurryMVP@2026"
+              minlength="8"
+              maxlength="32"
+              required
+            />
+          </div>
+
+          <button type="submit" id="registerBtn" class="btn-signin-blue">確認註冊</button>
+          <p id="registerFeedback" class="login-error"></p>
         </form>
 
         <p class="login-footer-note">
