@@ -28,6 +28,8 @@ const RFC5322_EMAIL_REGEX =
   /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+$/;
 const PASSWORD_REGEX =
   /^(?=.*[A-Za-z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,32}$/;
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 // 1. PostgreSQL 連線池（優先讀取雲端 Neon DATABASE_URL，否則退回本機設定）
 const { Pool } = pg;
@@ -440,6 +442,132 @@ app.post('/api/bookmarks', authenticateToken, async (req, res) => {
     res.status(201).json({ message: '已成功加入比賽戰術收藏！' });
   } catch (err) {
     res.status(500).json({ error: err.message });
+  }
+});
+
+// ==========================================
+// API 路由 5：管理員新增/修正比賽與投籃點位 (符合 3.4 規格，不動原排程)
+// ==========================================
+app.post('/api/admin/games', authenticateToken, async (req, res) => {
+  if (req.user?.role !== 'ADMIN') {
+    return res.status(403).json({ error: '僅限管理員（ADMIN）執行此操作' });
+  }
+
+  const {
+    opponent_team_id,
+    game_date,
+    season = '2026-27',
+    is_home = true,
+    is_win = false,
+    points = 0,
+    three_pointers_made = 0,
+    three_pointers_attempted = 0,
+    shots = []
+  } = req.body || {};
+
+  if (!opponent_team_id || !UUID_REGEX.test(String(opponent_team_id))) {
+    return res.status(400).json({ error: 'opponent_team_id 須為合法 UUID' });
+  }
+  if (!game_date || !/^\d{4}-\d{2}-\d{2}$/.test(String(game_date))) {
+    return res.status(400).json({ error: 'game_date 須為 YYYY-MM-DD 格式' });
+  }
+  if (!Array.isArray(shots)) {
+    return res.status(400).json({ error: 'shots 須為陣列' });
+  }
+
+  // 1. 驗證投籃座標是否符合球場幾何範圍
+  for (let i = 0; i < shots.length; i++) {
+    const s = shots[i] || {};
+    const cx = Number(s.coord_x);
+    const cy = Number(s.coord_y);
+    if (
+      Number.isNaN(cx) ||
+      Number.isNaN(cy) ||
+      cx < -25 ||
+      cx > 25 ||
+      cy < 0 ||
+      cy > 47
+    ) {
+      return res.status(400).json({
+        error: `第 ${i + 1} 筆投籃座標超出球場幾何範圍（coord_x: -25~25, coord_y: 0~47）`
+      });
+    }
+  }
+
+  const client = await pool.connect();
+  try {
+    // 2. 於資料庫 Transaction 內寫入 Games 與 Shot_Logs
+    await client.query('BEGIN');
+
+    const gameInsert = await client.query(
+      `INSERT INTO Games (
+         opponent_team_id, game_date, season, is_home, is_win,
+         points, three_pointers_made, three_pointers_attempted
+       )
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+       RETURNING game_id, season, game_date`,
+      [
+        opponent_team_id,
+        game_date,
+        String(season).trim(),
+        Boolean(is_home),
+        Boolean(is_win),
+        Number(points) || 0,
+        Number(three_pointers_made) || 0,
+        Number(three_pointers_attempted) || 0
+      ]
+    );
+
+    const gameId = gameInsert.rows[0].game_id;
+    const normalizedSeason = gameInsert.rows[0].season;
+
+    if (shots.length > 0) {
+      const vals = [];
+      const placeholders = shots
+        .map((s, idx) => {
+          const base = idx * 7;
+          vals.push(
+            gameId,
+            Number(s.coord_x),
+            Number(s.coord_y),
+            String(s.shot_zone || 'Unknown'),
+            Number(s.shot_distance) || 0,
+            Boolean(s.is_made),
+            Math.max(1, Number(s.period) || 1)
+          );
+          return `($${base + 1}, $${base + 2}, $${base + 3}, $${base + 4}, $${base + 5}, $${base + 6}, $${base + 7})`;
+        })
+        .join(', ');
+
+      await client.query(
+        `INSERT INTO Shot_Logs (
+           game_id, coord_x, coord_y, shot_zone, shot_distance, is_made, period
+         ) VALUES ${placeholders}`,
+        vals
+      );
+    }
+
+    await client.query('COMMIT');
+
+    // 3. 快取失效策略（對齊規格前綴 + 既有 games:* 快取）
+    const seasonKeys = await redisClient.keys(`cache:games:season:${normalizedSeason}:*`);
+    const gameKeys = await redisClient.keys('games:*');
+    const keysToDelete = [...new Set([...seasonKeys, ...gameKeys])];
+    if (keysToDelete.length > 0) {
+      await redisClient.del(keysToDelete);
+    }
+
+    return res.status(201).json({
+      message: '比賽與投籃點位已同步寫入',
+      game_id: gameId,
+      shots_inserted: shots.length,
+      invalidated_cache_keys: keysToDelete.length
+    });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    return res.status(500).json({ error: err.message });
+  } finally {
+    client.release();
   }
 });
 
